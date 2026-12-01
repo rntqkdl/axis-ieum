@@ -116,19 +116,19 @@ export default function Graph() {
 
   return (
     <div>
-      <PageHeader eyebrow="인사이트" title="온톨로지 그래프"
-        description="참석자 · 계정을 구매 역할 · 구매 단계 · 관심 주제 · 제품의 관계로 해석한 지식 그래프입니다. 리드 여부는 리드 기준이 정하고, 그래프는 왜 · 어떻게 접근할지의 근거를 보여 줍니다."
+      <PageHeader title="온톨로지 그래프"
+        description="참석자와 계정의 구매 역할, 관심 주제, 제품 간 관계에서 연락 근거를 확인합니다."
         actions={
-          <div className="flex items-center gap-5">
-            {stats && <div className="flex items-baseline gap-4 text-xs text-ink-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+            {stats && <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-ink-3">
               <span><b className="num text-ink font-semibold">{stats.classes}</b> 개념</span>
               <span><b className="num text-ink font-semibold">{stats.instances}</b> 인스턴스</span>
               <span><b className="num text-ink font-semibold">{stats.triples.toLocaleString()}</b> 트리플</span>
             </div>}
-            <div role="group" aria-label="보기" className="inline-flex p-0.5 rounded-lg bg-white border border-line">
+            <div role="group" aria-label="보기" className="inline-flex border-b border-line">
               {(["abox", "tbox"] as const).map((m) => (
-                <button key={m} onClick={() => { setMode(m); setSelected(null); }}
-                  className={clsx("h-7 px-3 rounded-md text-xs font-medium transition-colors", mode === m ? "bg-night text-white" : "text-ink-2 hover:text-ink")}>
+                <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setSelected(null); }}
+                  className={clsx("min-h-10 border-b-2 px-3 text-xs font-medium transition-colors", mode === m ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-ink")}>
                   {m === "abox" ? "인스턴스" : "스키마"} <span className="ml-0.5 text-2xs opacity-60 tracking-wider">{m === "abox" ? "ABOX" : "TBOX"}</span>
                 </button>
               ))}
@@ -136,9 +136,9 @@ export default function Graph() {
           </div>
         } />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22.5rem)]">
         <section className="rounded-xl bg-night border border-night overflow-hidden shadow-card">
-          {!data || !view || !idx ? <div className="h-[640px] flex items-center justify-center text-white/40 text-sm">그래프를 불러오는 중…</div>
+          {!data || !view || !idx ? <div className="flex h-[440px] items-center justify-center text-sm text-white/70 sm:h-[640px]">그래프를 불러오는 중…</div>
             : mode === "abox"
               ? <>
                   <InstanceGraph nodes={view.nodes} edges={view.edges} committee={COMMITTEE.has(preset)} labels={data.edge_labels} selected={selected} onSelect={setSelected} />
@@ -148,7 +148,7 @@ export default function Graph() {
               : <SchemaGraph data={data} selected={selected} onSelect={setSelected} />}
         </section>
 
-        <aside className="card sticky top-[72px] max-h-[calc(100vh-88px)] overflow-y-auto scroll-thin">
+        <aside className="card min-w-0 xl:sticky xl:top-[72px] xl:max-h-[calc(100vh-88px)] xl:overflow-y-auto scroll-thin">
           {data && idx && (mode === "abox"
             ? selected && idx.byId.get(selected)
               ? <InstancePanel node={idx.byId.get(selected)!} data={data} idx={idx} onSelect={setSelected} />
@@ -249,7 +249,7 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
           <span className="inline-flex items-center gap-1"><i className="w-2 h-2 rounded-full inline-block" style={{ background: MUTED }} />리드 아님</span></div>
       </div>
       <div className="absolute right-4 top-3 z-10 text-2xs text-white/35 tracking-wide pointer-events-none">드래그 이동 · 스크롤 확대 · 노드 클릭</div>
-      <svg viewBox={`${-half} ${-half * 0.78} ${half * 2} ${half * 1.56}`} className="w-full h-[640px] block select-none cursor-grab active:cursor-grabbing touch-none"
+      <svg viewBox={`${-half} ${-half * 0.78} ${half * 2} ${half * 1.56}`} className="block h-[440px] w-full touch-none select-none cursor-grab active:cursor-grabbing sm:h-[640px]"
         {...pz.handlers} onClick={() => { if (!pz.moved()) onSelect(null); }}>
         <g transform={`translate(${pz.t.x} ${pz.t.y}) scale(${pz.t.k})`}>
           {[0.32, 0.5, 0.74, 1].map((f) => <circle key={f} r={f * R} fill="none" stroke="rgba(255,255,255,0.045)" strokeDasharray="2 5" />)}
@@ -315,7 +315,7 @@ function LegendRow({ color, label, shape, extra }: { color: string; label: strin
 
 function QueryBar({ preset, active, onPick, counts }: { preset: Preset; active: string; onPick: (k: string) => void; counts: string }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] border-t border-white/[0.07]">
+    <div className="grid border-t border-white/10 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="px-5 py-4">
         <div className="text-2xs font-semibold tracking-[0.12em] text-white/35 mb-2.5">조회</div>
         <div className="flex flex-wrap gap-1.5">

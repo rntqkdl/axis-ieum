@@ -22,7 +22,7 @@ export default function Onsite() {
 
   return (
     <>
-      <PageHeader eyebrow="운영" title="현장 운영" description="행사 참가자를 체크인하고 현장 메모와 후속 연락을 확인합니다." />
+      <PageHeader title="현장 운영" />
       {!current ? <div className="card"><Empty title="신청을 받는 행사가 없습니다" icon={<CalendarClock size={18} />} /></div>
         : <EventPanel key={current.id} event={current} others={events} onSelect={setSelected} />}
     </>
@@ -62,8 +62,8 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
         </div>
       </div>
 
-      <div className="card mb-4 flex flex-wrap items-center gap-3 p-4 sm:px-5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-2"><RefreshCw size={16} aria-hidden="true" /></span>
+      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-line px-1 pb-4">
+        <RefreshCw size={16} aria-hidden="true" className="shrink-0 self-start text-ink-3" />
         <div className="min-w-[12rem] flex-1 text-sm">
           <div className="font-medium">신청 시스템 연동</div>
           <div className="mt-1 break-words text-xs text-ink-2 num">
@@ -81,11 +81,11 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
           })}><RefreshCw size={16} aria-hidden="true" />{act.isPending ? "명단 받는 중" : "명단 다시 받기 (데모)"}</button>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="신청" value={event.registered} unit="명" />
-        <Metric label="입장" value={event.checked_in} unit="명" hint={event.registered ? <span className="num">신청 대비 {Math.round((event.checked_in / event.registered) * 100)}%</span> : undefined} />
-        <Metric label="현장 메모" value={event.notes} unit="건" />
-        <Metric label="후속 연락 약속" value={event.follow_ups} unit="건" hint="영업 담당에게 바로 전달됨" />
+      <div className="card mb-4 grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4">
+        <Metric contained={false} label="신청" value={event.registered} unit="명" />
+        <Metric contained={false} label="입장" value={event.checked_in} unit="명" hint={event.registered ? <span className="num">신청 대비 {Math.round((event.checked_in / event.registered) * 100)}%</span> : undefined} />
+        <Metric contained={false} label="현장 메모" value={event.notes} unit="건" />
+        <Metric contained={false} label="후속 연락 약속" value={event.follow_ups} unit="건" hint="영업 담당에게 바로 전달됨" />
       </div>
 
       <div className="mb-4 [&_button]:min-h-11"><Segmented<"attendees" | "invites"> value={tab} onChange={setTab} options={[
@@ -93,7 +93,7 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
 
       {tab === "invites" ? <Invites eventId={event.id} /> : (
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-        <Card title="참가자" description="신청 순 · 입장하면 시각이 표시됩니다" pad={false}>
+        <Card title="참가자" description="신청 순" pad={false} className="overflow-hidden">
           {error ? <ErrorNote error={error} /> : !data ? <Loading /> : data.attendees.length === 0 ? <Empty title="아직 신청자가 없습니다">신청 링크를 행사 안내에 넣어 주세요.</Empty> : (
             <div className="overflow-x-auto" role="region" aria-label="행사 참가자 표" tabIndex={0}>
             <table className="w-full">
@@ -102,7 +102,7 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
                 <tr key={a.token} className="row-hover" onClick={() => nav(`/contacts/${encodeURIComponent(a.email)}`)}>
                   <td className="td"><div className="flex items-center gap-2.5"><Avatar name={a.name} size={28} />
                     <div><div className="font-medium flex items-center gap-1.5">{a.name}{a.prior_events.length > 0
-                      ? <span title={`이전에 참석한 행사: ${a.prior_events.join(", ")}`}><Badge tone="brand">이전 참석 {a.prior_events.length}회</Badge></span>
+                      ? <span title={`이전에 참석한 행사: ${a.prior_events.join(", ")}`}><Badge>이전 참석 {a.prior_events.length}회</Badge></span>
                       : <Badge>첫 참석</Badge>}</div>
                       <div className="text-2xs text-ink-3">{a.company}{a.title ? ` · ${a.title}` : ""}</div></div></div></td>
                   <td className="td text-xs text-ink-2">{a.role_label}</td>

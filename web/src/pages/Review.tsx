@@ -96,7 +96,7 @@ export default function Review() {
   return (
     <>
       <PageHeader title="검토함"
-        description="수신 동의와 발송 기준에 따라 메일 초안을 검토합니다. 이 데모에서는 승인된 메일의 발송 기록을 남깁니다."
+        description="데모에서는 승인한 메일의 발송 기록만 남깁니다."
         actions={<>
           {status === "pending" && counts.auto > 0 && (
             <button className="btn-secondary h-11 lg:h-8" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/review/approve-auto${eventQuery ? `?${eventQuery}` : ""}` }, {
@@ -112,7 +112,7 @@ export default function Review() {
           )}
         </>} />
 
-      <section aria-label="검토함 필터" className="mb-4 min-w-0 rounded-xl border border-line bg-white p-3">
+      <section aria-label="검토함 필터" className="mb-4 min-w-0 border-b border-line pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <FilterButtons<Status> label="메일 처리 상태" value={status} onChange={setStatus} options={[
             { value: "pending", label: "승인 대기" }, { value: "approved", label: "승인됨" }, { value: "sent", label: "발송 기록" }]} />
@@ -173,8 +173,10 @@ export default function Review() {
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       <span className="num mr-0.5 text-2xs text-ink-2">{r.event_id} · {r.kind_label}</span>
                       {status === "pending" && <LevelBadge level={r.level} />}
-                      {r.findings.slice(0, 2).map((f) => <Badge key={f.code}>{f.label}</Badge>)}
                     </div>
+                    {r.findings.length > 0 && (
+                      <div className="mt-1 text-xs text-ink-3">{r.findings.slice(0, 2).map((f) => f.label).join(" · ")}</div>
+                    )}
                   </div>
                 </button>
               ))}
@@ -198,11 +200,11 @@ function FilterButtons<T extends string>({ label, value, onChange, options }: {
   label: string; value: T; onChange: (value: T) => void; options: { value: T; label: string; count?: number }[];
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-canvas p-0.5">
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-0.5">
       {options.map((option) => (
         <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}
-          className={clsx("flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors lg:h-8 lg:px-3",
-            option.value === value ? "border-brand-100 bg-white text-brand" : "border-transparent text-ink-2 hover:bg-white hover:text-ink")}>
+          className={clsx("flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-xs font-medium transition-colors lg:h-9 lg:px-3",
+            option.value === value ? "border-brand text-brand" : "border-transparent text-ink-2 hover:bg-white hover:text-ink")}>
           {option.label}{option.count !== undefined && <span className="num text-ink-2">{option.count}</span>}
         </button>
       ))}
@@ -250,7 +252,7 @@ function Detail({ id, status, pending, mutationPath, onAction, onMove, panel }: 
 
   return (
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]" aria-busy={pending || save.isPending}>
-      <div className="card flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-1 pb-4">
         <Avatar name={p.name} size={40} />
         <div className="min-w-[min(140px,100%)] flex-1">
           <button onClick={() => nav(`/contacts/${encodeURIComponent(p.email)}`)} className="min-h-11 text-left text-[15px] font-semibold underline-offset-2 hover:underline lg:min-h-0">{p.name}</button>
@@ -290,7 +292,7 @@ function Detail({ id, status, pending, mutationPath, onAction, onMove, panel }: 
             <MailPreview subject={m.subject} body={m.body} to={`${p.name} <${p.email}>`} date={fmtDate(m.scheduled_on, true)} name={p.name} title={p.title} />
           )}
           {status === "pending" && !editing && (
-            <div className="card p-3" role="group" aria-label="초안 작업">
+            <div role="group" aria-label="초안 작업">
               <div className="flex flex-wrap gap-2">
                 <button className={clsx("h-11 min-w-[5.5rem] flex-1 lg:h-9", m.level === "block" ? "btn-secondary" : "btn-primary")}
                   disabled={pending || m.level === "block"} onClick={() => onAction(id, "approve")}>
@@ -311,9 +313,9 @@ function Detail({ id, status, pending, mutationPath, onAction, onMove, panel }: 
           {status === "sent" && <div className="px-1 text-xs text-ink-2">발송 기록 {m.sent_at?.replace("T", " ") ?? fmtDate(m.scheduled_on, true)}</div>}
         </div>
 
-        <div className="min-w-0 space-y-3">
-          <div className="card p-4">
-            <h2 className="mb-3 text-xs font-semibold">이렇게 쓴 이유</h2>
+        <div className="card min-w-0 divide-y divide-line">
+          <section className="p-4">
+            <h2 className="mb-3 text-sm font-semibold">맞춤 근거</h2>
             {m.rationale.length === 0 ? <div className="text-xs text-ink-2">개인화 신호가 없어 감사와 자료 안내만 담았습니다.</div> : (
               <ul className="space-y-3">
                 {m.rationale.map((r, i) => (
@@ -324,12 +326,12 @@ function Detail({ id, status, pending, mutationPath, onAction, onMove, panel }: 
                 ))}
               </ul>
             )}
-          </div>
+          </section>
           {p.interests.length > 0 && (
-            <div className="card p-4">
-              <h2 className="mb-2 text-xs font-semibold">관심 주제</h2>
+            <section className="p-4">
+              <h2 className="mb-2 text-sm font-semibold">관심 주제</h2>
               <div className="flex flex-wrap gap-1">{p.interests.map((t) => <Badge key={t}>{t}</Badge>)}</div>
-            </div>
+            </section>
           )}
         </div>
       </div>

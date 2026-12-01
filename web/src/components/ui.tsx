@@ -7,13 +7,13 @@ export function PageHeader({ title, description, actions, eyebrow }: {
   title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: string;
 }) {
   return (
-    <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-      <div className="min-w-0">
+    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+      <div className="min-w-0 sm:flex-[1_1_24rem]">
         {eyebrow && <div className="mb-2 text-xs font-medium text-ink-3">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] sm:text-[28px]">{title}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] sm:text-[30px]">{title}</h1>
         {description && <p className="mt-2 max-w-3xl text-base leading-6 text-ink-2">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -24,32 +24,33 @@ export function Card({ title, description, actions, children, className, pad = t
   return (
     <section className={clsx("card", className)}>
       {(title || actions) && (
-        <header className="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
-          <div className="min-w-0">
-            {title && <h2 className="text-[13.5px] font-semibold tracking-[-0.01em]">{title}</h2>}
-            {description && <p className="text-xs text-ink-3 mt-0.5">{description}</p>}
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-4 sm:px-5">
+          <div className="min-w-0 flex-1 basis-32">
+            {title && <h2 className="text-base font-semibold tracking-[-0.01em]">{title}</h2>}
+            {description && <p className="mt-1 text-xs text-ink-3">{description}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+          {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className={clsx(pad && "px-5 pb-5", !title && !actions && pad && "pt-5")}>{children}</div>
+      <div className={clsx(pad && "px-4 pb-4 sm:px-5 sm:pb-5", !title && !actions && pad && "pt-4 sm:pt-5")}>{children}</div>
     </section>
   );
 }
 
 /** 지표 타일. 비교 기준은 '도입 전'이 아니라 운영 목표입니다(target). met이 false면 목표 미달로 표시합니다. */
-export function Metric({ label, value, unit, target, met, hint, emphasis }: {
-  label: string; value: ReactNode; unit?: string; target?: ReactNode; met?: boolean; hint?: ReactNode; emphasis?: boolean;
+export function Metric({ label, value, unit, target, met, hint, emphasis, contained = true }: {
+  label: string; value: ReactNode; unit?: string; target?: ReactNode; met?: boolean; hint?: ReactNode;
+  emphasis?: boolean; contained?: boolean;
 }) {
   return (
-    <div className={clsx("card px-5 py-4", emphasis && "bg-night border-night text-white")}>
+    <div className={clsx("min-w-0 bg-white px-4 py-4 sm:px-5", contained && "card", emphasis && "bg-night border-night text-white")}>
       <div className={clsx("text-xs font-medium", emphasis ? "text-white/60" : "text-ink-3")}>{label}</div>
-      <div className="mt-2 flex items-baseline gap-1">
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
         <span className="num text-[28px] leading-8 font-semibold tracking-[-0.03em]">{value}</span>
         {unit && <span className={clsx("text-sm", emphasis ? "text-white/60" : "text-ink-3")}>{unit}</span>}
       </div>
       {(target !== undefined || hint) && (
-        <div className={clsx("mt-2 flex items-center gap-1.5 text-xs", emphasis ? "text-white/60" : "text-ink-3")}>
+        <div className={clsx("mt-1.5 flex flex-wrap items-center gap-1.5 text-xs", emphasis ? "text-white/70" : "text-ink-3")}>
           {target !== undefined && (
             <span className={clsx("inline-flex items-center gap-1 font-medium",
               met === undefined ? "" : met ? (emphasis ? "text-[#8FD3A8]" : "text-good") : (emphasis ? "text-[#F2B880]" : "text-warn"))}>
@@ -66,37 +67,36 @@ export function Metric({ label, value, unit, target, met, hint, emphasis }: {
 }
 
 /** 지표 묶음 제목. 집계 범위를 항상 같이 적습니다 (예: 3분기 누적 · 기준일 9.30). */
-export function MetricGroup({ title, scope, children, cols }: { title: string; scope?: string; children: ReactNode; cols: number }) {
+export function MetricGroup({ title, scope, children, cols }: { title: string; scope?: string; children: ReactNode; cols: 2 | 3 }) {
   return (
-    <div className="min-w-0 flex flex-col">
-      <div className="flex items-baseline gap-2 mb-2 px-0.5">
-        <span className="text-xs font-semibold text-ink-2">{title}</span>
-        {scope && <span className="text-2xs text-ink-3">{scope}</span>}
+    <section className="flex min-w-0 flex-col">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {scope && <span className="text-xs text-ink-3">{scope}</span>}
       </div>
-      <div className="grid gap-3 flex-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{children}</div>
-    </div>
+      <div className={clsx("card grid flex-1 gap-px overflow-hidden bg-line sm:grid-cols-2",
+        cols === 3 && "sm:[&>*:last-child]:col-span-2 lg:grid-cols-3 lg:[&>*:last-child]:col-span-1")}>{children}</div>
+    </section>
   );
 }
 
-/** 목표가 있는 지표: 큰 숫자는 현재 실적, 목표는 막대 위 눈금과 상태 문장으로 따로 보여 줍니다. */
+/** 목표가 있는 지표: 현재 실적, 목표 눈금, 결과를 한곳에 표시합니다. */
 export function TargetMetric({ eyebrow, label, definition, value, progress, target, targetLabel, gapText, detail,
-  emphasis = false, hasData = true }: {
+  emphasis = false, hasData = true, contained = true }: {
   eyebrow?: string; label: string; definition: string; value: string;
   progress: number; target: number; targetLabel: string; gapText: string; detail: ReactNode;
-  emphasis?: boolean; hasData?: boolean;
+  emphasis?: boolean; hasData?: boolean; contained?: boolean;
 }) {
   const met = progress >= target;
-  const tone = hasData ? (met ? "good" : "warn") : "neutral";
   const progressColor = met ? (emphasis ? "bg-brand" : "bg-ink-3") : "bg-warn";
   return (
-    <div className={clsx("card", emphasis ? "border-brand-100 p-5 sm:p-6" : "px-5 py-4")} title={definition}>
+    <div className={clsx("min-w-0 bg-white", contained && "card", emphasis ? "p-5 sm:p-6" : "px-4 py-4 sm:px-5")} title={definition}>
       {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
       <div className={clsx("flex min-w-0 items-center gap-1.5 font-medium text-ink-2", emphasis ? "text-base" : "text-xs")}>
         <span>{label}</span><Info size={14} aria-hidden="true" className="shrink-0 text-ink-3" />
       </div>
-      <div className={clsx("flex items-center justify-between gap-2", emphasis ? "mt-3" : "mt-2")}>
+      <div className={emphasis ? "mt-3" : "mt-2"}>
         <span className={clsx("num font-semibold", emphasis ? "text-[44px] leading-[48px]" : "text-[28px] leading-8")}>{value}</span>
-        <Badge tone={tone}>{hasData ? (met ? "목표 달성" : "목표 미달") : "집계 전"}</Badge>
       </div>
       <div aria-hidden="true" className="relative mb-2 mt-3">
         <div className={clsx("overflow-hidden rounded-full bg-line", emphasis ? "h-2" : "h-1.5")}>
@@ -108,7 +108,7 @@ export function TargetMetric({ eyebrow, label, definition, value, progress, targ
         <span className="min-w-0 text-ink-3">{detail}</span>
         <span className="text-ink-2 shrink-0">목표 <b className="num font-semibold">{targetLabel}</b></span>
       </div>
-      <div className={clsx("mt-2 text-xs font-medium", hasData ? (met ? "text-good" : "text-warn") : "text-ink-3")}>{gapText}</div>
+      {hasData && gapText && <div className={clsx("mt-2 text-xs font-medium", met ? "text-good" : "text-warn")}>{gapText}</div>}
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function Badge({ children, tone = "neutral", className, dot }: {
   children: ReactNode; tone?: Tone; className?: string; dot?: boolean;
 }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1 h-5 px-1.5 rounded-md text-2xs font-semibold ring-1 ring-inset whitespace-nowrap",
+    <span className={clsx("inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs font-medium ring-1 ring-inset",
       TONES[tone], className)}>
       {dot && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />}
       {children}
@@ -149,11 +149,11 @@ export function Segmented<T extends string>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[];
 }) {
   return (
-    <div className="inline-flex p-0.5 rounded-lg bg-[#EFEEEA] border border-line">
+    <div className="inline-flex max-w-full flex-wrap gap-0.5 border-b border-line">
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={clsx("h-7 px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5",
-            value === o.value ? "bg-white text-ink shadow-card" : "text-ink-3 hover:text-ink")}>
+          className={clsx("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors",
+            value === o.value ? "border-brand text-brand" : "border-transparent text-ink-3 hover:bg-white hover:text-ink")}>
           {o.label}
           {o.count !== undefined && <span className={clsx("num", value === o.value ? "text-ink-3" : "text-ink-4")}>{o.count}</span>}
         </button>
@@ -242,9 +242,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2">
+      <div role="status" className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100%-2.5rem)] flex-col gap-2">
         {items.map((t) => (
-          <div key={t.id} className="bg-night text-white text-sm rounded-lg shadow-pop px-4 py-2.5 flex items-center gap-2 min-w-[260px]">
+          <div key={t.id} className="flex min-w-[min(16rem,100%)] items-center gap-2 rounded-lg bg-night px-4 py-2.5 text-sm text-white shadow-pop">
             {t.tone === "good" ? <CheckCircle2 size={15} className="text-[#7FCB9B]" /> : <XCircle size={15} className="text-[#F29C93]" />}
             {t.msg}
           </div>
