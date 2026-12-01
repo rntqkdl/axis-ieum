@@ -72,10 +72,13 @@ class NoteTriageAgent(Agent):
         req = output.get("request")
         if req not in REQUESTS + ("none",):
             problems.append(f"request 값 오류: {req}")
-        if req in REQUESTS:
-            ev = (output.get("evidence") or "").strip()
-            if not ev or ev not in ctx["note"]:
-                problems.append("근거 문구가 메모 안에 없음")
+        evidence = output.get("evidence")
+        if not isinstance(evidence, str):
+            problems.append("근거 문구는 문자열이어야 함")
+        elif req in REQUESTS and (not evidence.strip() or evidence.strip() not in ctx["note"]):
+            problems.append("근거 문구가 메모 안에 없음")
+        elif req == "none" and evidence.strip():
+            problems.append("요청이 없으면 근거 문구도 비어 있어야 함")
         if not isinstance(output.get("follow_up_promised"), bool):
             problems.append("follow_up_promised는 true 또는 false")
         return problems

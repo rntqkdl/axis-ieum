@@ -83,6 +83,14 @@ def test_note_llm_output_must_quote_the_note(db):
     assert [r["status"] for r in runs] == ["rejected", "ok"] and runs[0]["output"]["request"] == "quote"
 
 
+@pytest.mark.parametrize("kind", ["meeting", "none"])
+def test_note_llm_rejects_non_text_evidence(db, kind):
+    note = "세션이 좋았다고 함"
+    result = NoteTriageAgent().run({"note": note}, conn=db, client=Fake(
+        {"request": kind, "follow_up_promised": False, "evidence": {"text": note}, "reason": "추측"}))
+    assert result.status == "rejected" and result.output["request"] == "none"
+
+
 def test_note_request_makes_p1_without_the_checkbox(registry):
     """'후속 연락 약속'을 체크하지 않았어도 메모에 요청이 있으면 P1입니다 (사례 4)."""
     p = next(p for p in registry.people.values() if p.attended_events and not p.contacts and not p.surveys)
@@ -147,6 +155,15 @@ def test_question_llm_invalid_kind_falls_back(db):
     res = QuestionTriageAgent().run({"question": "견적을 받아볼 수 있나요?"}, conn=db,
                                     client=Fake({"question_id": "q99", "needs_sales": True, "confidence": 2, "reason": ""}))
     assert res.status == "rejected" and res.output["needs_sales"] is True and res.mode == "llm"
+
+
+@pytest.mark.parametrize("updates", [{"question_id": ["q01"]}, {"confidence": True}, {"reason": ["일치"]}])
+def test_question_llm_rejects_malformed_result(db, updates):
+    candidate = {"question_id": "q01", "needs_sales": False, "confidence": 0.9, "reason": "일치"}
+    result = QuestionTriageAgent().run({"question": "비슷한 행사 자료 있을까요?"}, conn=db, client=Fake(
+        {**candidate, **updates}))
+    assert result.status == "rejected"
+    assert result.output == question_rule("비슷한 행사 자료 있을까요?")
 
 
 def test_confirmed_triage_feeds_personalisation(db):

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Button, CounterBadge, Input } from "@fluentui/react-components";
 import clsx from "clsx";
 import {
   BarChart3, BookOpenText, CalendarRange, Inbox, LayoutDashboard, Menu, Network, QrCode, Search, ShieldCheck, Target, Users, X,
 } from "lucide-react";
 import { useApi, useAsOf } from "../lib/api";
+import { Loading } from "./ui";
 
 interface Meta { as_of_default: string; badges: { review: number; auto: number; leads: number } }
 
@@ -52,6 +54,9 @@ export default function Layout() {
     <div className="min-h-screen flex">
       {menuOpen && <button type="button" tabIndex={-1} aria-label="메뉴 닫기" onClick={closeMenu}
         className="fixed inset-0 z-20 bg-black/35 lg:hidden" />}
+      <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:bg-white focus:p-2">
+        본문으로 이동
+      </a>
       <aside id="site-sidebar" ref={sidebar}
         onKeyDown={(e) => {
           if (!menuOpen || !menuButton.current?.getClientRects().length) return;
@@ -63,26 +68,24 @@ export default function Layout() {
           if (e.shiftKey && e.target === first) { e.preventDefault(); last?.focus(); }
           if (!e.shiftKey && e.target === last) { e.preventDefault(); first?.focus(); }
         }}
-        className={clsx("w-60 max-w-[85vw] shrink-0 bg-night text-[#C3CCC6] flex-col fixed inset-y-0 left-0 z-30 lg:flex",
+        className={clsx("fixed inset-y-0 left-0 z-30 w-56 max-w-[85vw] shrink-0 flex-col border-r border-line bg-canvas lg:flex",
           menuOpen ? "flex" : "hidden")}>
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-white/10 shrink-0">
-          <div className="size-8 rounded-lg bg-brand flex items-center justify-center">
+        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 32 32"><path d="M8 16h15M17 9l7 7-7 7" stroke="white" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
           <div className="leading-tight">
-            <div className="text-white text-base font-semibold">이음러닝</div>
-            <div className="text-xs text-white/60">Event Follow-up</div>
+            <div className="text-base font-semibold">이음러닝</div>
+            <div className="text-xs text-ink-3">행사 운영</div>
           </div>
-          <button type="button" onClick={closeMenu} aria-label="메뉴 닫기"
-            className="ml-auto grid size-11 place-items-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-[#95CBA7] lg:hidden">
-            <X size={17} aria-hidden="true" />
-          </button>
+          <div className="ml-auto lg:hidden"><Button type="button" appearance="subtle" onClick={closeMenu}
+            aria-label="메뉴 닫기" icon={<X size={17} aria-hidden="true" />} /></div>
         </div>
-        <nav aria-label="주 메뉴" className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+        <nav aria-label="주 메뉴" className="scroll-thin flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
           {NAV.map((g) => (
             <div key={g.group}>
-              <div className="px-3 mb-2 text-xs font-medium text-white/60">{g.group}</div>
-              <div className="space-y-1">
+              <div className="mb-1 px-3 text-xs font-semibold text-ink-3">{g.group}</div>
+              <div className="space-y-0.5">
                 {g.items.map((it) => {
                   const count = it.badge ? meta?.badges[it.badge] : undefined;
                   return (
@@ -91,11 +94,11 @@ export default function Layout() {
                       setMenuOpen(false);
                       mainContent.current?.focus();
                     }}
-                      className={({ isActive }) => clsx("flex h-11 items-center gap-3 rounded-lg border-l-2 px-3 text-base transition-colors focus-visible:outline-[#95CBA7] lg:h-9",
-                        isActive ? "border-l-[#95CBA7] bg-white/10 font-medium text-white" : "border-l-transparent hover:bg-white/5 hover:text-white")}>
-                      <span className="opacity-80" aria-hidden="true">{it.icon}</span>
-                      <span className="flex-1">{it.label}</span>
-                      {!!count && <span className="num text-2xs font-semibold px-1.5 h-[18px] leading-[18px] rounded bg-white/10 text-white/80">{count}</span>}
+                      className={({ isActive }) => clsx("flex h-11 items-center gap-2.5 rounded-md border-l-2 px-2.5 text-sm transition-colors lg:h-9",
+                        isActive ? "border-l-brand bg-brand-50 font-semibold text-info" : "border-l-transparent text-ink-2 hover:bg-subtle hover:text-ink")}>
+                      <span className="shrink-0" aria-hidden="true">{it.icon}</span>
+                      <span className="min-w-0 flex-1">{it.label}</span>
+                      {!!count && <CounterBadge count={count} size="small" color="brand" appearance="ghost" />}
                     </NavLink>
                   );
                 })}
@@ -103,33 +106,35 @@ export default function Layout() {
             </div>
           ))}
         </nav>
-        <div className="px-5 py-4 border-t border-white/10 text-xs leading-5 text-white/60">
-          가상 데이터 · 발송 기록만 저장
-        </div>
+        <div className="border-t border-line px-4 py-3 text-xs text-ink-3">데모 · 발송 기록만 저장</div>
       </aside>
 
-      <div className="flex-1 min-w-0 lg:ml-60">
-        <header className="sticky top-0 z-10 border-b border-line bg-canvas">
-          <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
-            <button ref={menuButton} type="button" aria-label="메뉴 열기" aria-expanded={menuOpen} aria-controls="site-sidebar"
-              onClick={() => setMenuOpen(true)} className="btn-secondary size-11 shrink-0 px-0 lg:hidden">
-              <Menu size={18} aria-hidden="true" />
-            </button>
-            <form className="relative w-80 min-w-0 flex-1 sm:flex-initial" onSubmit={(e) => { e.preventDefault(); nav(`/contacts?q=${encodeURIComponent(q)}`); }}>
-              <Search size={14} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-              <input aria-label="연락처 검색" value={q} onChange={(e) => setQ(e.target.value)} placeholder="연락처 검색"
-                className="input w-full pl-8" />
+      <div className="min-w-0 flex-1 lg:ml-56">
+        <header className="sticky top-0 z-10 border-b border-line bg-white">
+          <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+            <div className="shrink-0 lg:hidden">
+              <Button ref={menuButton} type="button" appearance="subtle" aria-label="메뉴 열기" aria-expanded={menuOpen}
+                aria-controls="site-sidebar" onClick={() => setMenuOpen(true)} icon={<Menu size={18} aria-hidden="true" />} />
+            </div>
+            <form role="search" aria-label="연락처 찾기" className="flex w-full min-w-0 max-w-sm flex-1 gap-2" onSubmit={(e) => {
+              e.preventDefault();
+              const query = q.trim();
+              nav(query ? `/contacts?${new URLSearchParams({ q: query })}` : "/contacts");
+            }}>
+              <Input aria-label="연락처 검색" value={q} onChange={(_, data) => setQ(data.value)} placeholder="이름이나 회사"
+                contentBefore={<Search size={16} aria-hidden="true" />} className="w-full" style={{ minWidth: 0 }} />
+              <div className="hidden shrink-0 sm:block"><Button type="submit" appearance="subtle">검색</Button></div>
             </form>
             <div className="hidden flex-1 sm:block" />
-            <label className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
-              <span className="sr-only sm:not-sr-only">기준일</span>
-              <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value || (meta?.as_of_default ?? asOf))}
-                className="input w-[124px] px-2 text-xs num sm:w-[132px] sm:px-3" />
-            </label>
+            <div className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
+              <label htmlFor="workspace-date" className="sr-only sm:not-sr-only">기준일</label>
+              <Input id="workspace-date" type="date" value={asOf} onChange={(_, data) => setAsOf(data.value || (meta?.as_of_default ?? asOf))}
+                className="num" style={{ width: "8rem", minWidth: 0 }} />
+            </div>
           </div>
         </header>
-        <main ref={mainContent} tabIndex={-1} className="mx-auto max-w-[1440px] px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8">
-          <Outlet />
+        <main id="workspace-content" ref={mainContent} tabIndex={-1} className="mx-auto max-w-[1500px] px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8">
+          <Suspense fallback={<Loading label="화면을 여는 중" />}><Outlet /></Suspense>
         </main>
       </div>
     </div>

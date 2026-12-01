@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Textarea } from "@fluentui/react-components";
 import clsx from "clsx";
 import { ArrowLeft, Camera, CameraOff, CheckCircle2, Clock3, QrCode, RotateCcw, StickyNote } from "lucide-react";
 import { useAction, useApi } from "../lib/api";
+import { DetectedRequest, type DetectedRequestKind } from "../components/DetectedRequest";
 
 interface Result {
   first_check_in: boolean;
@@ -12,6 +14,7 @@ interface Result {
 }
 
 type EventCounts = { id: string; name: string; registered: number; checked_in: number };
+type SavedNote = { handed_off: boolean; detected?: DetectedRequestKind | null; evidence?: string | null };
 type QRDetector = new (options: { formats: string[] }) => {
   detect: (video: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
 };
@@ -31,7 +34,6 @@ export default function CheckIn() {
 }
 
 function CheckInStation({ eventId }: { eventId: string }) {
-  const nav = useNavigate();
   const [code, setCode] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [inputError, setInputError] = useState("");
@@ -48,7 +50,7 @@ function CheckInStation({ eventId }: { eventId: string }) {
   const cameraSupported = Boolean(detectorClass && navigator.mediaDevices?.getUserMedia);
 
   const submit = useCallback(async (value: string, source: "manual" | "camera") => {
-    if (submitting.current) return;
+    if (submitting.current || hasResult.current) return;
     const key = value.trim();
     if (!key) {
       setInputError("입장 코드를 입력해 주세요.");
@@ -134,19 +136,20 @@ function CheckInStation({ eventId }: { eventId: string }) {
     setResult(null);
     setInputError("");
     setCameraError("");
-    inputRef.current?.focus();
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <button type="button" onClick={() => nav("/onsite")} className="btn-ghost min-h-11 gap-2 whitespace-nowrap px-2 text-sm">
+          <Link to={eventId ? `/onsite?${new URLSearchParams({ event: eventId })}` : "/onsite"}
+            className="btn-ghost min-h-11 gap-2 whitespace-nowrap px-2 text-sm">
             <ArrowLeft size={16} aria-hidden="true" />현장 운영
-          </button>
+          </Link>
           {counts && (
-            <div className="flex items-baseline gap-2 rounded-lg border border-line px-3 py-2 text-sm text-ink-2">
-              <span className="font-semibold">입장</span>
+            <div className="flex items-baseline gap-2 text-sm text-ink-2">
+              <span>입장</span>
               <span className="font-semibold tabular-nums text-ink">{counts.checked_in}<span className="font-normal text-ink-2"> / {counts.registered}명</span></span>
             </div>
           )}
@@ -154,23 +157,28 @@ function CheckInStation({ eventId }: { eventId: string }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-5">
-          <h1 className="text-2xl font-semibold leading-tight text-ink sm:text-[28px]">입구 체크인</h1>
+        <div className="mb-6">
+          <h1 className="text-2xl font-semibold text-ink">입구 체크인</h1>
           {(counts?.name || eventId) && <p className="mt-1 text-sm text-ink-2">{counts?.name || eventId}</p>}
         </div>
 
         <div className="grid min-w-0 items-start gap-4 md:landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          <section className="card min-w-0 p-4 sm:p-5" aria-labelledby="checkin-entry-heading">
+          <section className={clsx("min-w-0 rounded-xl border border-line bg-white p-4 sm:p-6",
+            result && "hidden md:landscape:block lg:block")} aria-labelledby="checkin-entry-heading">
             <h2 id="checkin-entry-heading" className="mb-4 text-base font-semibold">참가자 확인</h2>
             <form noValidate onSubmit={(event) => { event.preventDefault(); void submit(code, "manual"); }} aria-busy={isPending}>
               <label htmlFor="checkin-code" className="block text-sm font-semibold">입장 코드</label>
               <p id="checkin-code-hint" className="mt-1 text-sm text-ink-2">입장권에 적힌 6자리 코드를 입력하세요.</p>
               <div className="mt-2 flex items-start gap-2">
-                <input id="checkin-code" ref={inputRef} value={code} onChange={(event) => { setCode(event.target.value.toUpperCase()); setInputError(""); }}
+                <Input id="checkin-code" ref={inputRef} value={code} size="large"
+                  onChange={(_, data) => { setCode(data.value.toUpperCase()); setInputError(""); }}
                   autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="입장 코드 6자리" maxLength={40}
+                  readOnly={isPending} disabled={Boolean(result)}
                   aria-invalid={Boolean(inputError)} aria-describedby={`checkin-code-hint${inputError ? " checkin-code-error" : ""}`}
-                  className={clsx("input min-h-11 min-w-0 flex-1 px-3 text-[16px] tracking-[0.14em] tabular-nums placeholder:tracking-normal placeholder:text-ink-2", inputError && "border-bad")} />
-                <button type="submit" disabled={isPending} className="btn-primary min-h-11 min-w-[68px] px-4 text-sm">{isPending ? "확인 중" : "확인"}</button>
+                  style={{ minWidth: 0 }} className="min-h-11 flex-1"
+                  input={{ className: "num text-base font-semibold tracking-[0.14em] placeholder:font-normal placeholder:tracking-normal" }} />
+                <Button type="submit" appearance="primary" size="large" disabled={isPending || Boolean(result)}
+                  className="min-h-11 shrink-0">{isPending ? "확인 중" : "확인"}</Button>
               </div>
               {inputError && <p id="checkin-code-error" role="alert" className="mt-2 text-sm font-medium text-bad">{inputError}</p>}
             </form>
@@ -182,10 +190,11 @@ function CheckInStation({ eventId }: { eventId: string }) {
                   <p className="mt-1 text-sm text-ink-2">{cameraSupported ? "카메라에 입장권 QR을 비춰 주세요." : "이 브라우저에서는 위의 입장 코드를 사용하세요."}</p>
                 </div>
                 {cameraSupported && (
-                  <button type="button" aria-expanded={camera} aria-controls="checkin-camera" className="btn-secondary min-h-11 gap-2 px-3 text-sm"
+                  <Button type="button" aria-expanded={camera} aria-controls="checkin-camera" appearance="secondary"
+                    icon={camera ? <CameraOff size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
                     onClick={() => { setCameraError(""); setCamera((open) => !open); }}>
-                    {camera ? <><CameraOff size={16} aria-hidden="true" />카메라 끄기</> : <><Camera size={16} aria-hidden="true" />카메라 켜기</>}
-                  </button>
+                    {camera ? "카메라 끄기" : "카메라 켜기"}
+                  </Button>
                 )}
               </div>
               <div id="checkin-camera" hidden={!camera} className="relative mt-3 aspect-video max-h-72 overflow-hidden rounded-lg bg-night">
@@ -199,14 +208,13 @@ function CheckInStation({ eventId }: { eventId: string }) {
             </div>
           </section>
 
-          <section className="card min-w-0 p-4 sm:p-5" aria-labelledby="checkin-result-heading">
-            <h2 id="checkin-result-heading" className="mb-4 text-base font-semibold">참가자 정보</h2>
+          <section className={clsx("min-w-0 rounded-xl border border-line bg-white p-4 sm:p-6",
+            !result && "hidden md:landscape:block lg:block")} aria-labelledby="checkin-result-heading">
+            <h2 id="checkin-result-heading" className={result ? "sr-only" : "mb-4 text-base font-semibold"}>참가자 정보</h2>
             {result ? (
-              <Attendee key={result.registration.token + result.notes.length} result={result} eventId={eventId} onReset={nextAttendee} />
+              <Attendee key={result.registration.token} result={result} eventId={eventId} cameraActive={camera} onReset={nextAttendee} />
             ) : (
-              <div className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-sm text-ink-2">
-                QR을 스캔하거나 입장 코드를 확인하면 정보를 볼 수 있습니다.
-              </div>
+              <p className="border-t border-line py-4 text-sm text-ink-3">입장을 확인하면 참가자 정보가 이곳에 표시됩니다.</p>
             )}
           </section>
         </div>
@@ -215,11 +223,12 @@ function CheckInStation({ eventId }: { eventId: string }) {
   );
 }
 
-function Attendee({ result, eventId, onReset }: { result: Result; eventId: string; onReset: () => void }) {
+function Attendee({ result, eventId, cameraActive, onReset }: { result: Result; eventId: string; cameraActive: boolean; onReset: () => void }) {
   const r = result.registration;
   const [note, setNote] = useState("");
   const [followUp, setFollowUp] = useState(false);
-  const [saved, setSaved] = useState("");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [saved, setSaved] = useState<SavedNote | null>(null);
   const [saveError, setSaveError] = useState("");
   const { mutateAsync: saveNote, isPending } = useAction<{ email: string; note: string; follow_up: boolean }>();
   const saving = useRef(false);
@@ -231,11 +240,11 @@ function Attendee({ result, eventId, onReset }: { result: Result; eventId: strin
   async function save() {
     if (saving.current || !note.trim()) return;
     saving.current = true;
-    setSaved("");
+    setSaved(null);
     setSaveError("");
     try {
-      const response = await saveNote({ path: `/api/notes/${eventId}`, body: { email: r.email, note, follow_up: followUp } }) as { handed_off: boolean };
-      setSaved(response.handed_off ? "메모를 저장하고 영업 담당에게 전달했습니다." : "메모를 저장했습니다.");
+      const response = await saveNote({ path: `/api/notes/${eventId}`, body: { email: r.email, note, follow_up: followUp } }) as SavedNote;
+      setSaved(response);
       setNote("");
       setFollowUp(false);
     } catch {
@@ -253,10 +262,18 @@ function Attendee({ result, eventId, onReset }: { result: Result; eventId: strin
         <span>{result.first_check_in ? "입장 확인" : "이미 입장한 참가자입니다"}</span>
         <span className="ml-auto shrink-0 font-normal tabular-nums">{r.checked_in_at?.slice(11, 16)}</span>
       </div>
-      <div className="mt-4">
-        <h3 className="break-words text-[24px] font-semibold leading-tight">{r.name}</h3>
-        <p className="mt-1 break-words text-sm text-ink-2">{r.company}{r.title ? ` · ${r.title}` : ""} · {result.role_label}</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="break-words text-xl font-semibold">{r.name}</h3>
+          <p className="mt-1 break-words text-sm text-ink-2">{r.company}{r.title ? ` · ${r.title}` : ""} · {result.role_label}</p>
+        </div>
+        <Button type="button" appearance={note.trim() ? "secondary" : "primary"} size="large"
+          disabled={isPending} icon={<RotateCcw size={16} aria-hidden="true" />}
+          onClick={() => { if (note.trim() || followUp) setDiscardOpen(true); else onReset(); }}>
+          다음 참가자
+        </Button>
       </div>
+      {cameraActive && <p className="mt-2 text-xs text-ink-3 md:landscape:hidden lg:hidden">카메라 켜짐 · 다음 참가자에서 스캔 재개</p>}
       <dl className="mt-4 space-y-2 text-sm">
         <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3"><dt className="text-ink-2">이전 참석</dt><dd>{result.prior_events.length ? result.prior_events.join(", ") : "처음 오셨습니다"}</dd></div>
         {result.interests.length > 0 && <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3"><dt className="text-ink-2">관심 주제</dt><dd>{result.interests.join(", ")}</dd></div>}
@@ -265,25 +282,42 @@ function Attendee({ result, eventId, onReset }: { result: Result; eventId: strin
 
       <form className="mt-5 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); void save(); }} aria-busy={isPending}>
         <label htmlFor="checkin-note" className="mb-2 flex items-center gap-2 text-sm font-semibold"><StickyNote size={16} aria-hidden="true" />메모 (선택)</label>
-        <textarea id="checkin-note" value={note} onChange={(event) => { setNote(event.target.value); setSaved(""); setSaveError(""); }}
+        <Textarea id="checkin-note" value={note} onChange={(_, data) => { setNote(data.value); setSaved(null); setSaveError(""); }}
           disabled={isPending} aria-describedby={saveError ? "checkin-note-error" : undefined} placeholder="대화 내용이나 후속 요청을 남겨 주세요."
-          className="input min-h-24 w-full resize-y px-3 py-2.5 text-[16px]" />
-        <label className="mt-1 flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm">
-          <input type="checkbox" checked={followUp} disabled={isPending} onChange={(event) => setFollowUp(event.target.checked)} className="h-4 w-4 shrink-0 accent-brand" />
-          <span>후속 연락을 약속했습니다<span className="block text-xs text-ink-2 sm:ml-2 sm:inline">영업 담당에게 전달합니다.</span></span>
-        </label>
+          resize="vertical" className="w-full" textarea={{ className: "min-h-24 text-base" }} />
+        <Checkbox checked={followUp} disabled={isPending} onChange={(_, data) => setFollowUp(data.checked === true)}
+          label="후속 연락을 약속했습니다" />
+        {followUp && <p className="ml-9 text-xs text-ink-3">저장하면 영업 전달 조건에 반영됩니다.</p>}
         {result.notes.length > 0 && (
           <ul className="mt-3 space-y-2">
             {result.notes.slice(0, 2).map((item, index) => <li key={index} className="break-words rounded-md bg-canvas px-3 py-2 text-sm text-ink-2"><span className="font-medium">{item.staff} · {item.created_at.slice(5, 10).replace("-", ".")}</span> {item.note}</li>)}
           </ul>
         )}
-        {saved && <p role="status" className="mt-3 text-sm font-medium text-good">{saved}</p>}
+        {saved && (
+          <div role="status" className="mt-3">
+            <p className="text-sm font-medium text-good">{saved.handed_off ? "메모를 저장하고 리드 목록에 추가했습니다." : "메모를 저장했습니다."}</p>
+            <DetectedRequest kind={saved.detected} evidence={saved.evidence} />
+          </div>
+        )}
         {saveError && <p id="checkin-note-error" role="alert" className="mt-3 text-sm font-medium text-bad">{saveError}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={onReset} disabled={isPending} className="btn-secondary min-h-11 gap-2 px-2"><RotateCcw size={16} aria-hidden="true" />다음 참가자</button>
-          <button type="submit" disabled={isPending || !note.trim()} className="btn-primary min-h-11 px-2">{isPending ? "저장 중" : "메모 저장"}</button>
+        <div className="mt-4 flex justify-end">
+          <Button type="submit" appearance={note.trim() ? "primary" : "secondary"} size="large" disabled={isPending || !note.trim()}>
+            {isPending ? "저장 중" : "메모 저장"}
+          </Button>
         </div>
       </form>
+      <Dialog open={discardOpen} onOpenChange={(_, data) => setDiscardOpen(data.open)}>
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>작성 중인 메모가 있습니다</DialogTitle>
+            <DialogContent>다음 참가자로 이동하면 현재 메모와 후속 연락 표시가 지워집니다.</DialogContent>
+            <DialogActions>
+              <Button type="button" appearance="primary" onClick={() => setDiscardOpen(false)}>계속 작성</Button>
+              <Button type="button" appearance="secondary" onClick={onReset}>메모를 지우고 이동</Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </div>
   );
 }

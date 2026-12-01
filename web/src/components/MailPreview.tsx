@@ -12,10 +12,10 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
     const article = (t: string, u: string, lead?: string) => (
       <div key={i} className="mb-3.5">
         {lead && <p className="mb-2">{lead}</p>}
-        <div className="relative rounded-lg border border-line bg-[#FBFBFA] px-4 py-3">
+        <div className="relative border-l-2 border-line-strong bg-canvas px-4 py-3">
           {annotate && <Tag>글 추천</Tag>}
-          <div className="font-semibold text-[13.5px]">{t.replace(/^· /, "")}</div>
-          <div className="text-2xs text-info mt-0.5 break-all">{u.trim()}</div>
+          <div className="text-sm font-semibold">{t.replace(/^· /, "")}</div>
+          <div className="mt-0.5 break-all text-xs text-info">{u.trim()}</div>
         </div>
       </div>
     );
@@ -33,16 +33,16 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
     let rest = para;
     const salute = name && title ? `${name} ${title}님` : null;
     if (annotate && salute && rest.startsWith(salute)) {
-      nodes.push(<mark key="n" className="bg-[#EEF2FB] text-ink rounded px-0.5">{salute}</mark>);
+      nodes.push(<mark key="n" className="rounded bg-info-bg px-0.5 text-ink">{salute}</mark>);
       rest = rest.slice(salute.length);
     }
     const repeat = annotate ? rest.match(/지난 [^.]+?에 이어 다시 찾아 주셔서 더욱 감사합니다\./) : null;
     if (repeat) {
       const [a, b] = rest.split(repeat[0]);
-      nodes.push(a, <mark key="r" className="bg-[#FDF3DC] text-ink rounded px-0.5">{repeat[0]}</mark>, b);
+      nodes.push(a, <mark key="r" className="rounded bg-warn-bg px-0.5 text-ink">{repeat[0]}</mark>, b);
     } else if (annotate && rest.includes("survey.ieumlearning")) {
       const [before, url, after] = rest.split(/(https:\/\/survey\.\S+)/);
-      nodes.push(before, <mark key="s" className="bg-[#F1ECFB] text-ink rounded px-0.5 break-all">{url}</mark>, after);
+      nodes.push(before, <mark key="s" className="break-all rounded bg-subtle px-0.5 text-ink">{url}</mark>, after);
     } else {
       nodes.push(rest);
     }
@@ -50,20 +50,20 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
   });
 
   return (
-    <div className="rounded-xl border border-line bg-white overflow-hidden">
-      <div className="px-6 py-4 border-b border-line bg-[#FCFCFB]">
-        <div className="text-[15px] font-semibold tracking-[-0.01em]">{subject}</div>
+    <section aria-label="메일 미리보기" className="bg-white">
+      <header className="border-b border-line bg-canvas px-4 py-4 sm:px-6">
+        <h3 className="break-words text-base font-semibold">{subject}</h3>
         <div className="mt-1.5 grid grid-cols-[68px_1fr] gap-y-0.5 text-xs">
           <span className="text-ink-3">받는 사람</span><span className="text-ink-2 truncate">{to}</span>
           <span className="text-ink-3">보내는 사람</span><span className="text-ink-2">이음러닝 마케팅본부 한서윤</span>
           <span className="text-ink-3">발송 예정</span><span className="text-ink-2 num">{date}</span>
         </div>
-      </div>
-      <div className="mail-body px-6 py-5 text-[13.5px] leading-[1.8]">{blocks}</div>
-    </div>
+      </header>
+      <div className="mail-body max-w-[72ch] px-4 py-5 text-sm leading-6 sm:px-6">{blocks}</div>
+    </section>
   );
 }
 
 function Tag({ children }: { children: ReactNode }) {
-  return <span className="absolute -top-2 right-3 text-[10px] font-semibold tracking-wide px-1.5 h-4 leading-4 rounded bg-night text-white">{children}</span>;
+  return <span className="mb-1 block text-xs font-semibold text-ink-3">{children}</span>;
 }

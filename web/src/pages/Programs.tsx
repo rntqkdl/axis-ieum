@@ -1,7 +1,8 @@
-import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Button, Divider, Input, Tab, TabList } from "@fluentui/react-components";
+import { ChevronRight, Search } from "lucide-react";
 import clsx from "clsx";
-import { useApi, type EventRow } from "../lib/api";
+import { useApi, useAsOf, type EventRow } from "../lib/api";
 import { Badge, Empty, ErrorNote, Loading, PageHeader, fmtDate, pct } from "../components/ui";
 import { STAGE } from "./Overview";
 
@@ -37,60 +38,136 @@ const ONGOING = [
   { day: "매일", title: "리드 재평가", detail: "MQL이 되거나 연락을 요청하면 영업에 전달합니다. 연락 기한은 7일입니다." },
 ];
 
+const STAGE_FILTERS = [
+  { value: "all", label: "전체" },
+  { value: "not_started", label: "종료 처리 전" },
+  { value: "review", label: "검토 중" },
+  { value: "nurture", label: "후속 진행" },
+  { value: "complete", label: "완료" },
+  { value: "upcoming", label: "예정" },
+] as const;
+
+function statusFor(event: EventRow, asOf: string) {
+  return event.stage === "not_started" && event.date > asOf ? "upcoming" : event.stage;
+}
+
 export default function Programs() {
   const { data, error, isLoading } = useApi<EventRow[]>("/api/events", false);
+  const { asOf } = useAsOf();
+  const [params, setParams] = useSearchParams();
+  const stage = STAGE_FILTERS.find(({ value }) => value === params.get("stage"))?.value ?? "all";
+  const query = params.get("q") ?? "";
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
 
+  const keyword = query.trim().toLowerCase();
+  const returnSearch = params.toString();
+  const matchesSearch = data.filter((event) =>
+    !keyword || `${event.name} ${event.event_id} ${event.type} ${event.date}`.toLowerCase().includes(keyword));
+  const events = matchesSearch.filter((event) => stage === "all" || statusFor(event, asOf) === stage);
+  const filterCounts = new Map<string, number>([["all", matchesSearch.length]]);
+  for (const event of matchesSearch) {
+    const status = statusFor(event, asOf);
+    filterCounts.set(status, (filterCounts.get(status) ?? 0) + 1);
+  }
+
+  const setFilter = (key: "stage" | "q", value: string | null, replace = false) => {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace });
+  };
+
   return (
     <>
-      <PageHeader title="행사 여정" />
+      <PageHeader title="행사 여정" description={`기준일 ${fmtDate(asOf, true)}`} />
 
-      <section aria-labelledby="journey-protocol" className="mb-6 rounded-lg border border-line bg-white px-4 py-5 sm:px-5 lg:px-6">
-        <h2 id="journey-protocol" className="mb-5 text-base font-semibold">표준 후속 여정</h2>
-        <ol className="ml-1.5 grid gap-5 border-l border-line pl-5 sm:ml-0 sm:grid-cols-3 sm:gap-6 sm:border-l-0 sm:border-t sm:pl-0">
-          {MILESTONES.map(({ day, title, steps }) => (
-            <li key={day} className="relative min-w-0 sm:pt-3">
-              <span aria-hidden="true" className="absolute -left-[25px] top-1.5 size-2 rounded-full bg-ink-3 ring-4 ring-white sm:-top-[5px] sm:left-0" />
-              <p className="num text-sm font-semibold text-ink-2">{day}</p>
-              <h3 className="mt-1 text-base font-semibold">{title}</h3>
-              <ul className="mt-1.5 space-y-1.5 text-sm leading-5 text-ink-2">
-                {steps.map(({ label, detail }) => (
-                  <li key={detail}>{label && <span className="mr-1.5 font-medium text-ink">{label}</span>}{detail}</li>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] xl:gap-6">
+        <section aria-labelledby="programs-list" className="card min-w-0 overflow-hidden">
+          <div className="px-4 pt-4 sm:px-5 sm:pt-5">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+              <h2 id="programs-list" className="text-xl font-semibold">행사별 진행</h2>
+              <span className="num text-sm text-ink-2" role="status">{events.length}건</span>
+            </div>
+            <Input aria-label="행사 검색" placeholder="행사명, 번호, 유형으로 검색" value={query}
+              className="w-full max-w-80" contentBefore={<Search size={16} aria-hidden="true" />}
+              onChange={(_, change) => setFilter("q", change.value, true)} />
+            <TabList aria-label="행사 진행 상태" className="mt-2 flex-wrap" size="small" selectedValue={stage}
+              onTabSelect={(_, selection) => {
+                const next = STAGE_FILTERS.find(({ value }) => value === selection.value)?.value;
+                if (next) setFilter("stage", next === "all" ? null : next);
+              }}>
+              {STAGE_FILTERS.map(({ value, label }) => (
+                <Tab key={value} id={`program-stage-${value}`} aria-controls="programs-results" value={value}>
+                  {label} <span className="num ml-1 text-ink-2">{filterCounts.get(value) ?? 0}</span>
+                </Tab>
+              ))}
+            </TabList>
+          </div>
+          <Divider />
+          <div id="programs-results" role="tabpanel" tabIndex={0} aria-labelledby={`program-stage-${stage}`} className="focus-visible:outline-offset-[-2px]">
+            {events.length > 0 ? (
+              <ul className="divide-y divide-line">
+                {events.map((event) => (
+                  <li key={event.event_id}>
+                    <ProgramRow event={event} status={statusFor(event, asOf)} returnSearch={returnSearch} />
+                  </li>
                 ))}
               </ul>
-            </li>
-          ))}
-        </ol>
-        <h3 className="mt-5 border-t border-line pt-4 text-sm font-medium text-ink-3">병행 업무</h3>
-        <dl className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {ONGOING.map(({ day, title, detail }) => (
-            <div key={day} className="grid grid-cols-[3.75rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 text-sm leading-5">
-              <dt className="col-start-2 row-start-1 font-medium">{title}</dt>
-              <dd className="num col-start-1 row-start-1 font-medium text-ink-2">{day}</dd>
-              <dd className="col-start-2 text-ink-2">{detail}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section aria-labelledby="programs-list">
-        <div className="mb-2.5 flex items-baseline justify-between gap-3">
-          <h2 id="programs-list" className="text-base font-semibold">행사별 진행</h2>
-          <span className="num text-sm text-ink-2">{data.length}건</span>
-        </div>
-        <div className="divide-y divide-line rounded-lg border border-line bg-white">
-          {data.length > 0 ? data.map((event) => <ProgramRow event={event} key={event.event_id} />) : (
-            <Empty title="등록된 행사가 없습니다" />
-          )}
-        </div>
-      </section>
+            ) : data.length ? (
+              <Empty title="조건에 맞는 행사가 없습니다">
+                <Button appearance="subtle" onClick={() => setParams((previous) => {
+                  const next = new URLSearchParams(previous);
+                  next.delete("q");
+                  next.delete("stage");
+                  return next;
+                })}>필터 초기화</Button>
+              </Empty>
+            ) : <Empty title="등록된 행사가 없습니다" />}
+          </div>
+        </section>
+        <JourneyProtocol />
+      </div>
     </>
   );
 }
 
-function ProgramRow({ event }: { event: EventRow }) {
-  const stage = STAGE[event.stage];
+function JourneyProtocol() {
+  return (
+    <aside aria-labelledby="journey-protocol" className="card min-w-0 px-4 py-5 sm:px-5">
+      <h2 id="journey-protocol" className="mb-4 text-base font-semibold">표준 후속 여정</h2>
+      <ol className="ml-1 grid gap-y-4 border-l border-line pl-4">
+        {MILESTONES.map(({ day, title, steps }) => (
+          <li key={day} className="relative min-w-0">
+            <span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-ink-3 ring-4 ring-white" />
+            <h3 className="text-sm font-semibold"><span className="num mr-2 text-ink-2">{day}</span>{title}</h3>
+            <ul className="mt-1 space-y-1 text-xs leading-5 text-ink-2">
+              {steps.map(({ label, detail }) => (
+                <li key={detail}>{label && <span className="mr-1 font-medium text-ink">{label}</span>}{detail}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+      <Divider className="my-4" />
+      <h3 className="text-sm font-medium">병행 업무</h3>
+      <dl className="mt-2 grid gap-y-3">
+        {ONGOING.map(({ day, title, detail }) => (
+          <div key={day} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs leading-5">
+            <dt className="col-start-2 row-start-1 font-medium">{title}</dt>
+            <dd className="num col-start-1 row-start-1 font-medium text-ink-2">{day}</dd>
+            <dd className="col-start-2 text-ink-2">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
+  );
+}
+
+function ProgramRow({ event, status, returnSearch }: { event: EventRow; status: ReturnType<typeof statusFor>; returnSearch: string }) {
+  const stage = status === "upcoming" ? { label: "예정", tone: "neutral" as const } : STAGE[status];
   const metrics = [
     { label: "첫 연락 일정", value: event.first_touch_days === null ? "—" : `D+${event.first_touch_days}`,
       attention: event.first_touch_days !== null && !event.first_touch_on_target },
@@ -101,8 +178,8 @@ function ProgramRow({ event }: { event: EventRow }) {
   ];
 
   return (
-    <Link to={`/programs/${event.event_id}`}
-      className="group grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-3 px-4 py-4 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_1rem] lg:gap-x-5 lg:px-6">
+    <Link to={`/programs/${event.event_id}`} state={{ programsSearch: returnSearch }}
+      className="group grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-3 px-4 py-4 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_1rem] 2xl:gap-x-5">
       <div className="min-w-0">
         <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-2">
           <span className="num">{event.event_id} · <time dateTime={event.date}>{fmtDate(event.date, true)}</time></span>
@@ -114,7 +191,7 @@ function ProgramRow({ event }: { event: EventRow }) {
         </div>
         <p className="num mt-1 text-sm text-ink-2">신청 {event.applied}명 · 참석 {event.attended}명</p>
       </div>
-      <dl className="col-start-1 row-start-2 grid grid-cols-3 gap-x-2 gap-y-2.5 sm:grid-cols-5 lg:col-start-2 lg:row-start-1">
+      <dl className="col-start-1 row-start-2 grid grid-cols-3 gap-x-2 gap-y-2.5 sm:grid-cols-5 2xl:col-start-2 2xl:row-start-1">
         {metrics.map(({ label, value, attention }) => (
           <div key={label} className="min-w-0">
             <dt className="text-xs text-ink-2">{label}</dt>
@@ -122,7 +199,7 @@ function ProgramRow({ event }: { event: EventRow }) {
           </div>
         ))}
       </dl>
-      <ChevronRight size={16} aria-hidden="true" className="col-start-2 row-start-1 text-ink-3 group-hover:text-brand group-focus-visible:text-brand lg:col-start-3" />
+      <ChevronRight size={16} aria-hidden="true" className="col-start-2 row-start-1 text-ink-3 group-hover:text-brand group-focus-visible:text-brand 2xl:col-start-3" />
     </Link>
   );
 }

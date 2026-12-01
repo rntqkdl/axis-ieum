@@ -1,28 +1,50 @@
+import { webDarkTheme as dark, webLightTheme as theme } from "@fluentui/react-components";
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      fontFamily: { sans: ["Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "system-ui", "sans-serif"] },
-      fontSize: { "2xs": ["11px", "16px"], xs: ["12px", "18px"], sm: ["14px", "21px"], base: ["15px", "23px"] },
+      fontFamily: { sans: theme.fontFamilyBase },
+      fontSize: {
+        "2xs": [theme.fontSizeBase200, theme.lineHeightBase200],
+        xs: [theme.fontSizeBase200, theme.lineHeightBase200],
+        sm: [theme.fontSizeBase300, theme.lineHeightBase300],
+        base: [theme.fontSizeBase400, theme.lineHeightBase400],
+        lg: [theme.fontSizeBase500, theme.lineHeightBase500],
+        xl: [theme.fontSizeBase600, theme.lineHeightBase600],
+        "2xl": [theme.fontSizeHero700, theme.lineHeightHero700],
+        "3xl": [theme.fontSizeHero800, theme.lineHeightHero800],
+        "4xl": [theme.fontSizeHero900, theme.lineHeightHero900],
+      },
       colors: {
-        canvas: "#F6F6F3",
-        ink: { DEFAULT: "#1B1D1C", 2: "#454A47", 3: "#545D56", 4: "#646D66" },
-        line: { DEFAULT: "#E7E6E1", strong: "#D9D8D2" },
-        brand: { DEFAULT: "#1D5F3A", 600: "#174D2F", 50: "#EEF4F0", 100: "#DCE9E0" },
-        night: { DEFAULT: "#191D1B", 2: "#222825", 3: "#2D3430" },
-        good: { DEFAULT: "#2F7A4F", bg: "#ECF5EF" },
-        warn: { DEFAULT: "#9A5B0B", bg: "#FBF3E4" },
-        bad: { DEFAULT: "#B42318", bg: "#FCEEEC" },
-        info: { DEFAULT: "#2457A6", bg: "#EDF2FB" },
-        before: "#C0843A",
-        after: "#0F7A4A",
+        white: theme.colorNeutralBackground1,
+        canvas: theme.colorNeutralBackground2,
+        subtle: theme.colorNeutralBackground3,
+        ink: {
+          DEFAULT: theme.colorNeutralForeground1,
+          2: theme.colorNeutralForeground2,
+          3: theme.colorNeutralForeground3,
+          4: theme.colorNeutralForeground4,
+        },
+        line: { DEFAULT: theme.colorNeutralStroke2, strong: theme.colorNeutralStroke1 },
+        brand: {
+          DEFAULT: theme.colorBrandBackground, 600: theme.colorBrandBackgroundHover,
+          50: theme.colorBrandBackground2, 100: theme.colorBrandStroke2,
+        },
+        night: { DEFAULT: dark.colorNeutralBackground2, 2: dark.colorNeutralBackground1, 3: dark.colorNeutralBackground4 },
+        good: { DEFAULT: theme.colorPaletteGreenForeground2, bg: theme.colorPaletteGreenBackground1 },
+        warn: { DEFAULT: theme.colorPaletteMarigoldForeground2, bg: theme.colorPaletteMarigoldBackground1 },
+        bad: { DEFAULT: theme.colorPaletteRedForeground2, bg: theme.colorPaletteRedBackground1 },
+        info: { DEFAULT: theme.colorBrandForeground2, bg: theme.colorBrandBackground2 },
+        before: theme.colorPaletteMarigoldForeground3,
+        after: theme.colorBrandBackground,
       },
-      boxShadow: {
-        card: "0 1px 2px rgba(16,24,20,0.04), 0 0 0 1px rgba(16,24,20,0.02)",
-        pop: "0 8px 24px -6px rgba(16,24,20,0.16), 0 2px 6px rgba(16,24,20,0.06)",
+      boxShadow: { card: theme.shadow4, pop: theme.shadow16 },
+      borderRadius: {
+        sm: theme.borderRadiusSmall, DEFAULT: theme.borderRadiusMedium, md: theme.borderRadiusMedium,
+        lg: theme.borderRadiusLarge, xl: theme.borderRadiusXLarge, "2xl": theme.borderRadius2XLarge,
       },
-      borderRadius: { xl: "10px" },
     },
   },
   plugins: [],

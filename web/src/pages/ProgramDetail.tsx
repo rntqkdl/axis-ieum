@@ -1,4 +1,5 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLinkClickHandler, useLocation, useParams } from "react-router-dom";
+import { Button, Divider } from "@fluentui/react-components";
 import { ArrowLeft, CalendarPlus, FileCheck2, FilePlus2, Send } from "lucide-react";
 import clsx from "clsx";
 import { useAction, useApi, type EventRow } from "../lib/api";
@@ -23,9 +24,12 @@ interface Detail extends EventRow {
 
 export default function ProgramDetail() {
   const { id } = useParams();
+  const location = useLocation();
   const toast = useToast();
   const { data, error, isLoading } = useApi<Detail>(`/api/events/${id}`, false);
   const act = useAction();
+  const reviewPath = `/review?event=${encodeURIComponent(id ?? "")}`;
+  const openReview = useLinkClickHandler<HTMLAnchorElement>(reviewPath);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
 
@@ -33,6 +37,9 @@ export default function ProgramDetail() {
     if (act.isPending) return;
     act.mutate({ path }, { onSuccess: (result) => toast(message(result as Result)), onError: (error) => toast(error.message, "bad") });
   };
+
+  const returnSearch = (location.state as { programsSearch?: unknown } | null)?.programsSearch;
+  const returnTo = { pathname: "/programs", search: typeof returnSearch === "string" && returnSearch ? `?${returnSearch}` : "" };
   const pendingPath = act.isPending ? act.variables?.path : undefined;
   const closePath = `/api/events/${id}/close`;
   const approvePath = `/api/review/approve-auto?event=${id}`;
@@ -42,7 +49,6 @@ export default function ProgramDetail() {
   const needsReview = closed && data.pending > 0;
   const canScheduleFollowups = closed && data.followups === 0;
   const approvedWaiting = data.steps.reduce((count, step) => count + step.approved, 0);
-  const s = data.segments;
   const stage = STAGE[data.stage];
 
   const metrics = [
@@ -51,7 +57,7 @@ export default function ProgramDetail() {
       value: data.first_touch_days === null ? "—" : `D+${data.first_touch_days}`,
       hint: data.first_touch_days === null ? "목표 D+1 · 일정 없음"
         : data.first_touch_on_target ? "목표 D+1 충족" : "목표 D+1 초과",
-      late: data.first_touch_days !== null && !data.first_touch_on_target,
+      caution: data.first_touch_days !== null && !data.first_touch_on_target,
     },
     {
       label: "맞춤 비율",
@@ -60,13 +66,12 @@ export default function ProgramDetail() {
     },
     { label: "전달된 글", value: `${data.articles}건` },
     { label: "리드 전달", value: `${data.leads}명` },
-    { label: "검토 대기", value: `${data.pending}통`, late: data.pending > 0 },
   ];
   const participants = [
-    { label: "참석", value: s.attended, base: s.attended + s.absent },
-    { label: "수신 동의 (참석자 중)", value: s.consent, base: s.attended },
-    { label: "사전 질문 남김", value: s.asked, base: s.attended },
-    { label: "재참석", value: s.repeat, base: s.attended },
+    { label: "참석", value: data.segments.attended, base: data.segments.attended + data.segments.absent },
+    { label: "수신 동의 (참석자 중)", value: data.segments.consent, base: data.segments.attended },
+    { label: "사전 질문 남김", value: data.segments.asked, base: data.segments.attended },
+    { label: "재참석", value: data.segments.repeat, base: data.segments.attended },
   ];
 
   const stepsByTime = new Map<string, Step[]>();
@@ -78,97 +83,128 @@ export default function ProgramDetail() {
 
   return (
     <>
-      <Link to="/programs" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink-2 underline-offset-4 hover:text-brand hover:underline sm:min-h-8">
+      <Link to={returnTo} className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink-2 underline-offset-4 hover:text-brand hover:underline sm:min-h-8">
         <ArrowLeft size={16} aria-hidden="true" />행사 여정
       </Link>
       <PageHeader title={data.name}
         description={<span className="num">{data.event_id} · {data.type} · <time dateTime={data.date}>{fmtDate(data.date, true)}</time> · 신청 {data.applied}명 · 참석 {data.attended}명 · 설문 응답 {data.survey_responses}건</span>}
         actions={<Badge tone={stage.tone} dot>{stage.label}</Badge>} />
 
-      {(!closed || needsReview || approvedWaiting > 0 || canScheduleFollowups) && (
-        <div className="mb-5 space-y-2" aria-busy={act.isPending}>
-          <div role="group" aria-label="행사 작업" className="flex flex-wrap items-center gap-2">
-            {!closed && (
-              <button type="button" className="btn-primary h-11 sm:h-9" disabled={act.isPending}
-                onClick={() => run<{ saved: number }>(closePath, (result) => `초안 ${result.saved}통을 만들었습니다`)}>
-                <FilePlus2 size={15} aria-hidden="true" />{pendingPath === closePath ? "종료 처리 중…" : "행사 종료 처리"}
-              </button>
-            )}
-            {needsReview && (
-              <>
-                <Link to={`/review?event=${id}`} className="btn-primary h-11 sm:h-9">검토함에서 보기</Link>
-                <button type="button" className="btn-secondary h-11 sm:h-9" disabled={act.isPending}
-                  onClick={() => run<{ approved: number }>(approvePath, (result) => `${result.approved}통 자동 승인`)}>
-                  <FileCheck2 size={15} aria-hidden="true" />{pendingPath === approvePath ? "자동 승인 중…" : "자동 승인 실행"}
-                </button>
-              </>
-            )}
-            {approvedWaiting > 0 && (
-              <button type="button" aria-describedby="program-record-notice"
-                className={clsx("h-11 sm:h-9", needsReview || !closed ? "btn-secondary" : "btn-primary")} disabled={act.isPending}
-                onClick={() => run<{ sent: number }>(sendPath, (result) => `${result.sent}통 발송 기록`)}>
-                <Send size={15} aria-hidden="true" />{pendingPath === sendPath ? "기록 남기는 중…" : "승인분 발송"}
-              </button>
-            )}
-            {canScheduleFollowups && (
-              <button type="button" className={clsx("h-11 sm:h-9", needsReview || approvedWaiting > 0 ? "btn-secondary" : "btn-primary")}
-                disabled={act.isPending} onClick={() => run<{ saved: number; deferred: number }>(followupsPath,
-                  (result) => `후속 글 ${result.saved}통 예약 (간격 조정 ${result.deferred})`)}>
-                <CalendarPlus size={15} aria-hidden="true" />{pendingPath === followupsPath ? "예약 중…" : "D+14 후속 글 예약"}
-              </button>
-            )}
-          </div>
-          {approvedWaiting > 0 && <p id="program-record-notice" className="text-sm text-ink-2">승인된 메일 {approvedWaiting}통의 발송 기록을 남깁니다.</p>}
-        </div>
-      )}
-
-      <dl aria-label="행사 지표" className="mb-6 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-line py-4 sm:grid-cols-3 lg:grid-cols-5">
-        {metrics.map(({ label, value, hint, late }) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-sm text-ink-2">{label}</dt>
-            <dd className={clsx("num mt-0.5 text-xl font-semibold leading-7", late && "text-warn")}>{value}</dd>
-            {hint && <dd className="mt-0.5 text-xs leading-5 text-ink-2">{hint}</dd>}
-          </div>
-        ))}
-      </dl>
-
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)]">
-        <section aria-labelledby="event-journey" className="min-w-0 rounded-lg border border-line bg-white px-4 py-5 sm:px-5 lg:px-6">
-          <h2 id="event-journey" className="mb-4 text-base font-semibold">여정 단계</h2>
-          <ol className="ml-1.5 space-y-5 border-l border-line pl-5">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] xl:gap-6">
+        <section aria-labelledby="event-journey" className="card min-w-0 overflow-hidden" aria-busy={act.isPending}>
+          <header className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-4 sm:px-5">
+            <h2 id="event-journey" className="text-xl font-semibold">여정 단계</h2>
+            <span className={clsx("num text-sm", data.pending ? "font-medium text-warn" : "text-ink-2")}>검토 대기 {data.pending}통</span>
+          </header>
+          <Divider />
+          <ol className="divide-y divide-line">
+            <li className="grid items-start sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+              <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-4">
+                <h3 className="flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1">
+                  <span className="num text-base font-semibold">D0</span>
+                  <time dateTime={data.date} className="num text-xs font-normal text-ink-2">{data.date}</time>
+                </h3>
+              </div>
+              <div className="min-w-0 px-4 py-4 sm:px-5">
+                <h4 className="font-semibold">행사 종료 및 초안 만들기</h4>
+                <p className="mt-1 text-sm text-ink-2">신청 {data.applied}명 · 참석 {data.attended}명</p>
+                {!closed && (
+                  <Button appearance="primary" className="mt-3 min-h-11 sm:min-h-9" disabled={act.isPending} icon={<FilePlus2 size={16} aria-hidden="true" />}
+                    onClick={() => run<{ saved: number }>(closePath, (result) => `초안 ${result.saved}통을 만들었습니다`)}>
+                    {pendingPath === closePath ? "종료 처리 중…" : "행사 종료 처리"}
+                  </Button>
+                )}
+              </div>
+            </li>
             {Array.from(stepsByTime, ([when, steps]) => {
               const [day, ...timingParts] = when.split(" ");
               const timing = timingParts.join(" ").replace(/^· /, "");
               return (
-                <li key={when} className="relative min-w-0">
-                  <span aria-hidden="true" className="absolute -left-[25px] top-2 size-2 rounded-full bg-ink-3 ring-4 ring-white" />
-                  <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="num text-base font-semibold">{day}</span>
-                    {timing && <span className="num text-sm font-normal text-ink-2">{timing}</span>}
-                  </h3>
-                  <ul className="mt-2 divide-y divide-line border-t border-line">
-                    {steps.map((step) => <StepRow key={step.label} step={step} closed={closed} />)}
-                  </ul>
+                <li key={when} className="grid items-start sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                  <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-4">
+                    <h3 className="flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1">
+                      <span className="num text-base font-semibold">{day}</span>
+                      {timing && <span className="num text-xs font-normal text-ink-2">{timing}</span>}
+                    </h3>
+                  </div>
+                  <div className="min-w-0 px-4 py-2 sm:px-5">
+                    <ul className="divide-y divide-line">
+                      {steps.map((step) => <StepRow key={step.label} step={step} closed={closed} />)}
+                    </ul>
+                    {day === "D+1" && (needsReview || approvedWaiting > 0) && (
+                      <div className="border-t border-line py-3">
+                        <h4 className="text-sm font-semibold">행사 전체 메일 작업</h4>
+                        <p id="program-record-notice" className="num mt-1 text-xs text-ink-2">
+                          검토 대기 {data.pending}통 · 여정 승인분 {approvedWaiting}통
+                        </p>
+                        <div role="group" aria-label="행사 전체 메일 작업" className="mt-2 flex flex-wrap gap-2">
+                          {needsReview && (
+                            <>
+                              <Button as="a" appearance="primary" href={reviewPath} onClick={openReview} className="min-h-11 sm:min-h-9">
+                                검토함에서 보기
+                              </Button>
+                              <Button className="min-h-11 sm:min-h-9" disabled={act.isPending} icon={<FileCheck2 size={16} aria-hidden="true" />}
+                                onClick={() => run<{ approved: number }>(approvePath, (result) => `${result.approved}통 자동 승인`)}>
+                                {pendingPath === approvePath ? "자동 승인 중…" : "자동 승인 실행"}
+                              </Button>
+                            </>
+                          )}
+                          {approvedWaiting > 0 && (
+                            <Button appearance={needsReview || !closed ? "secondary" : "primary"} className="min-h-11 sm:min-h-9"
+                              disabled={act.isPending} icon={<Send size={16} aria-hidden="true" />} aria-describedby="program-record-notice"
+                              onClick={() => run<{ sent: number }>(sendPath, (result) => `${result.sent}통 발송 기록`)}>
+                              {pendingPath === sendPath ? "기록 남기는 중…" : "승인분 발송 기록"}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {day === "D+14" && canScheduleFollowups && (
+                      <div className="border-t border-line py-3">
+                        <Button appearance={needsReview || approvedWaiting > 0 ? "secondary" : "primary"} className="min-h-11 sm:min-h-9"
+                          disabled={act.isPending} icon={<CalendarPlus size={16} aria-hidden="true" />}
+                          onClick={() => run<{ saved: number; deferred: number }>(followupsPath,
+                            (result) => `후속 글 ${result.saved}통 예약 (간격 조정 ${result.deferred})`)}>
+                          {pendingPath === followupsPath ? "예약 중…" : "D+14 후속 글 예약"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </li>
               );
             })}
           </ol>
         </section>
 
-        <section aria-labelledby="event-participants" className="rounded-lg border border-line bg-white px-4 py-5 sm:px-5">
-          <h2 id="event-participants" className="mb-3 text-base font-semibold">참가자 구성</h2>
-          <dl className="divide-y divide-line">
-            {participants.map(({ label, value, base }) => (
-              <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-2 py-3 first:pt-0 last:pb-0">
-                <dt className="text-sm text-ink-2">{label}</dt>
-                <dd className="num text-sm font-medium">{value}<span className="font-normal text-ink-2"> / {base}</span></dd>
-                <dd aria-hidden="true" className="col-span-2 h-1 overflow-hidden rounded-full bg-line">
-                  <div className="h-full bg-ink-3" style={{ width: `${pct(value, base)}%` }} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <aside aria-label="행사 요약" className="card min-w-0 overflow-hidden">
+          <section aria-labelledby="event-metrics" className="px-4 py-4 sm:px-5">
+            <h2 id="event-metrics" className="mb-3 text-base font-semibold">행사 지표</h2>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+              {metrics.map(({ label, value, hint, caution }) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-sm text-ink-2">{label}</dt>
+                  <dd className={clsx("num mt-0.5 text-lg font-semibold", caution && "text-warn")}>{value}</dd>
+                  {hint && <dd className="text-xs leading-5 text-ink-2">{hint}</dd>}
+                </div>
+              ))}
+            </dl>
+          </section>
+          <Divider />
+          <section aria-labelledby="event-participants" className="px-4 py-4 sm:px-5">
+            <h2 id="event-participants" className="mb-3 text-base font-semibold">참가자 구성</h2>
+            <dl className="divide-y divide-line">
+              {participants.map(({ label, value, base }) => (
+                <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-2 py-3 first:pt-0 last:pb-0">
+                  <dt className="text-sm text-ink-2">{label}</dt>
+                  <dd className="num text-sm font-medium">{value}<span className="font-normal text-ink-2"> / {base}</span></dd>
+                  <dd aria-hidden="true" className="col-span-2 h-1 overflow-hidden rounded-full bg-line">
+                    <div className="h-full bg-ink-3" style={{ width: `${pct(value, base)}%` }} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </aside>
       </div>
     </>
   );
@@ -182,7 +218,7 @@ function StepRow({ step, closed }: { step: Step; closed: boolean }) {
     { label: "제외", count: step.skipped, color: "bg-ink-3" },
   ];
   return (
-    <li className="grid min-w-0 gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+    <li className="grid min-w-0 gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="min-w-0">
         <h4 className="text-sm font-semibold">{step.label}</h4>
         <p className="mt-0.5 text-xs leading-5 text-ink-2">{step.audience}</p>

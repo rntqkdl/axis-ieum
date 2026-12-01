@@ -1,9 +1,8 @@
-/** 손으로 그린 차트. 색은 dataviz 검증기를 통과한 값만 씁니다 (#0F7A4A · #2A6FDB · #C2417A). */
-import { useState } from "react";
+import { webLightTheme as theme } from "@fluentui/react-components";
 
 export function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
-    <div className="flex items-center gap-4 text-xs text-ink-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-2">
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: i.color }} />{i.label}
@@ -13,55 +12,63 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
   );
 }
 
-export const MIX_COLORS = { explicit: "#0F7A4A", inferred: "#2A6FDB", generic: "#C2417A" } as const;
+export const MIX_COLORS = {
+  explicit: theme.colorBrandBackground, inferred: theme.colorPalettePurpleBorderActive, generic: theme.colorNeutralForeground3,
+} as const;
 export const MIX_LABELS = { explicit: "본인 신호", inferred: "직함 추정", generic: "일반 안내" } as const;
+export const CONTENT_SHARE_COLORS = { attendees: theme.colorBrandBackground, articles: theme.colorPaletteTealBorderActive } as const;
+const MIX_KEYS = Object.keys(MIX_COLORS) as (keyof typeof MIX_COLORS)[];
 
 /** 행사별 발송 메일 구성 (본인 신호 / 직함 추정 / 일반 안내). 막대 길이는 발송 수. */
 export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Record<keyof typeof MIX_COLORS, number> }[] }) {
-  const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(...rows.map((r) => r.mix.explicit + r.mix.inferred + r.mix.generic), 1);
   return (
-    <div className="space-y-3">
+    <ul className="divide-y divide-line">
       {rows.map((r) => {
         const total = r.mix.explicit + r.mix.inferred + r.mix.generic;
         return (
-          <div key={r.label} className="grid grid-cols-[150px_1fr_80px] gap-3 items-center relative"
-            onMouseEnter={() => setHover(r.label)} onMouseLeave={() => setHover(null)}>
-            <div className="min-w-0"><div className="text-xs font-medium truncate">{r.label}</div><div className="text-2xs text-ink-3 truncate">{r.sub}</div></div>
-            <div className="h-3 flex gap-[2px]" style={{ width: `${Math.max(2, (total / max) * 100)}%` }}>
-              {(Object.keys(MIX_COLORS) as (keyof typeof MIX_COLORS)[]).filter((k) => r.mix[k] > 0).map((k, i, arr) => (
-                <div key={k} style={{ width: `${(r.mix[k] / total) * 100}%`, background: MIX_COLORS[k] }}
-                  className={`${i === 0 ? "rounded-l-[4px]" : ""} ${i === arr.length - 1 ? "rounded-r-[4px]" : ""}`} />
-              ))}
-            </div>
-            <div className="text-right num text-xs"><b>{total ? Math.round((r.mix.explicit / total) * 100) : 0}%</b><span className="text-ink-3"> · {total}통</span></div>
-            {hover === r.label && (
-              <div className="absolute left-[162px] -top-9 bg-night text-white text-2xs rounded-md px-2.5 py-1.5 whitespace-nowrap shadow-pop z-10">
-                {(Object.keys(MIX_COLORS) as (keyof typeof MIX_COLORS)[]).map((k) => `${MIX_LABELS[k]} ${r.mix[k]}`).join(" · ")}
+          <li key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0"><p className="break-words text-sm font-semibold">{r.label}</p><p className="text-xs text-ink-3">{r.sub}</p></div>
+            <p className="num text-right text-xs">
+              <span className="font-semibold">{total ? `${Math.round((r.mix.explicit / total) * 100)}%` : "—"}</span>
+              <span className="ml-1.5 text-ink-3">{total}통</span>
+            </p>
+            <div aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded bg-subtle">
+              <div className="flex h-full overflow-hidden rounded" style={{ width: `${(total / max) * 100}%` }}>
+                {MIX_KEYS.filter((key) => r.mix[key] > 0).map((key) => (
+                  <span key={key} style={{ flex: r.mix[key], background: MIX_COLORS[key] }} />
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+            <p className="num col-span-2 flex flex-wrap gap-x-3 text-xs text-ink-3">
+              {MIX_KEYS.map((key) => <span key={key}>{MIX_LABELS[key]} {r.mix[key]}</span>)}
+            </p>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
 /** 생애주기: 첫 단계(참석자) 대비 너비와 비율.
  *  영업 전달에는 MQL이 아닌 명시적 요청자도 들어가므로, 앞 단계 대비 전환율은 쓰지 않습니다. */
 export function Funnel({ stages }: { stages: { label: string; count: number }[] }) {
-  const top = stages[0]?.count || 1;
+  const top = stages[0]?.count ?? 0;
   return (
     <div className="space-y-2.5">
       {stages.map((s, i) => {
+        const ratio = top ? (s.count / top) * 100 : 0;
         return (
-          <div key={s.label} className="grid grid-cols-[150px_1fr_64px] items-center gap-3">
-            <div className="text-xs text-ink-2 truncate">{s.label}</div>
-            <div className="h-7 rounded-md bg-[#F1F0EC] relative overflow-hidden">
-              <div className="h-full rounded-md" style={{ width: `${Math.max(1.5, (s.count / top) * 100)}%`, background: i === 0 ? "#B9CDBF" : i < 3 ? "#5E8F71" : "#1D5F3A" }} />
-              <span className="absolute inset-y-0 left-2.5 flex items-center num text-xs font-semibold" style={{ color: s.count / top > 0.12 ? "#fff" : "#17181A", left: s.count / top > 0.12 ? 10 : `calc(${(s.count / top) * 100}% + 8px)` }}>{s.count}</span>
+          <div key={s.label} className="grid grid-cols-[minmax(4rem,0.8fr)_minmax(0,1fr)_auto] items-center gap-3">
+            <div className="text-xs text-ink-2">{s.label}</div>
+            <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-subtle">
+              <div className={i === 0 ? "h-full rounded bg-brand-100" : "h-full rounded bg-brand"}
+                style={{ width: `${Math.min(100, ratio)}%` }} />
             </div>
-            <div className="text-right num text-2xs text-ink-3">{i > 0 ? `${((s.count / top) * 100).toFixed(1)}%` : "기준"}</div>
+            <div className="num text-right text-xs">
+              <span className="font-semibold">{s.count}명</span>
+              <span className="ml-1 text-ink-3">{top ? (i > 0 ? `${ratio.toFixed(1)}%` : "기준") : "—"}</span>
+            </div>
           </div>
         );
       })}
@@ -77,7 +84,7 @@ export function StackBar({ parts }: { parts: { label: string; value: number; col
       <div className="flex h-2.5 rounded-full overflow-hidden gap-[2px] bg-white">
         {parts.filter((p) => p.value > 0).map((p) => <div key={p.label} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
       </div>
-      <div className="flex gap-5 mt-3">
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
         {parts.map((p) => (
           <div key={p.label} className="text-xs">
             <div className="flex items-center gap-1.5 text-ink-3"><span className="w-2 h-2 rounded-[2px]" style={{ background: p.color }} />{p.label}</div>
@@ -100,8 +107,8 @@ export function ShareCompare({ rows }: { rows: { label: string; a: number; b: nu
           <div key={r.label} className="grid grid-cols-[96px_1fr_64px] gap-3 items-center">
             <div className="text-xs text-ink-2">{r.label}</div>
             <div className="space-y-1">
-              <div className="flex items-center gap-2"><div className="h-2 rounded-r-[3px] bg-[#2A6FDB]" style={{ width: `${(r.a / max) * 100}%` }} /><span className="num text-2xs text-ink-3">{r.a}% · {r.aRaw}명</span></div>
-              <div className="flex items-center gap-2"><div className="h-2 rounded-r-[3px] bg-[#C2417A]" style={{ width: `${Math.max(0.5, (r.b / max) * 100)}%` }} /><span className="num text-2xs text-ink-3">{r.b}% · {r.bRaw}편</span></div>
+              <div className="flex items-center gap-2"><div aria-hidden="true" className="h-2 rounded-r" style={{ width: `${(r.a / max) * 100}%`, background: CONTENT_SHARE_COLORS.attendees }} /><span className="num whitespace-nowrap text-xs text-ink-3">{r.a}% · {r.aRaw}명</span></div>
+              <div className="flex items-center gap-2"><div aria-hidden="true" className="h-2 rounded-r" style={{ width: `${(r.b / max) * 100}%`, background: CONTENT_SHARE_COLORS.articles }} /><span className="num whitespace-nowrap text-xs text-ink-3">{r.b}% · {r.bRaw}편</span></div>
             </div>
             <div className={`text-right num text-xs font-semibold ${gap > 10 ? "text-bad" : gap < -5 ? "text-info" : "text-ink-3"}`}>{gap > 0 ? "+" : ""}{gap.toFixed(1)}p</div>
           </div>
