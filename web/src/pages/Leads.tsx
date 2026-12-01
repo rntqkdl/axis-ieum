@@ -1,168 +1,341 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import clsx from "clsx";
-import { CheckCircle2 } from "lucide-react";
-import { useAction, useApi, useAsOf, type Lead } from "../lib/api";
+import { ArrowLeft, CheckCircle2, ChevronRight } from "lucide-react";
 import { InsightPanel } from "../components/Insight";
-import { TierBadge } from "../components/ui";
-import {
-  Avatar, Badge, Card, Empty, ErrorNote, Loading, Metric, PageHeader, ScoreBar, Segmented, fmtDate, useToast, type Tone,
-} from "../components/ui";
+import { Empty, ErrorNote, Loading, PageHeader, fmtDate, useToast } from "../components/ui";
+import { useAction, useApi, useAsOf, type Lead } from "../lib/api";
 
-const SLA: Record<Lead["sla"], { label: (d: number) => string; tone: Tone }> = {
-  overdue: { label: (d) => `${-d}일 지남`, tone: "bad" },
-  due_soon: { label: (d) => (d === 0 ? "오늘 마감" : `D-${d}`), tone: "warn" },
-  on_track: { label: (d) => `D-${d}`, tone: "neutral" },
-  met: { label: () => "기한 내 연락", tone: "good" },
-  late: { label: () => "기한 후 연락", tone: "warn" },
+const SLA: Record<Lead["sla"], { label: (days: number) => string; color: string }> = {
+  overdue: { label: (days) => `${-days}일 지남`, color: "text-bad" },
+  due_soon: { label: (days) => days === 0 ? "오늘 마감" : `${days}일 남음`, color: "text-warn" },
+  on_track: { label: (days) => `${days}일 남음`, color: "text-ink-2" },
+  met: { label: () => "기한 내 연락", color: "text-good" },
+  late: { label: () => "기한 후 연락", color: "text-ink-2" },
 };
-type View = "open" | "overdue" | "closed" | "all";
+
+const VIEWS = [
+  { value: "open", label: "미연락" },
+  { value: "overdue", label: "기한 지남" },
+  { value: "closed", label: "연락 완료" },
+  { value: "all", label: "전체" },
+] as const;
+
+const PRIORITIES = [
+  "현장·메일 요청", "설문 연락 희망", "도입 긍정", "구체적 질문", "재참석·의사결정자",
+];
+
+type View = (typeof VIEWS)[number]["value"];
+
+function DeadlineStatus({ lead }: { lead: Lead }) {
+  const { color, label } = SLA[lead.sla];
+  return <span className={clsx("num whitespace-nowrap text-xs font-semibold", lead.simulated ? "text-ink-2" : color)}>
+    {lead.simulated ? "데모 가정" : label(lead.days_left)}
+  </span>;
+}
 
 export default function Leads() {
   const { data, error, isLoading } = useApi<Lead[]>("/api/leads");
   const [view, setView] = useState<View>("open");
   const [selected, setSelected] = useState<string | null>(null);
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const queueHeading = useRef<HTMLHeadingElement>(null);
+  const focusDestination = useRef<"detail" | "row" | "queue" | null>(null);
 
-  const list = useMemo(() => (data ?? []).filter((l) =>
-    view === "all" ? true : view === "open" ? l.status === "open" : view === "overdue" ? l.sla === "overdue" : l.status !== "open"), [data, view]);
+  const views = useMemo(() => {
+    const all = data ?? [];
+    return {
+      all,
+      open: all.filter((lead) => lead.status === "open"),
+      overdue: all.filter((lead) => lead.sla === "overdue"),
+      closed: all.filter((lead) => lead.status !== "open"),
+    };
+  }, [data]);
+  const list = views[view];
+  const selection = list.find((lead) => lead.email === selected);
+  const current = selection ?? list[0];
+  const showMobileDetail = mobileDetail && selection !== undefined;
+
+  useEffect(() => {
+    const destination = focusDestination.current;
+    focusDestination.current = null;
+    const target = destination === "detail" ? backButton.current
+      : destination === "row" ? selectedRow.current
+        : destination === "queue" ? queueHeading.current : null;
+    if (target?.getClientRects().length) target.focus();
+  }, [mobileDetail, current?.email]);
+
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
-  const current = list.find((l) => l.email === selected) ?? list[0];
-  const open = data.filter((l) => l.status === "open");
-  const closed = data.filter((l) => l.status !== "open");
-  const realClosed = closed.filter((l) => !l.simulated);
+
+  const realClosed = views.closed.filter((lead) => !lead.simulated);
+  const simulatedCount = views.closed.length - realClosed.length;
+  const onTimeRate = realClosed.length
+    ? `${Math.round((realClosed.filter((lead) => lead.sla === "met").length / realClosed.length) * 100)}%`
+    : "—";
+  const metrics = [
+    { label: "기한 지남", value: views.overdue.length, unit: "명", color: views.overdue.length > 0 ? "text-bad" : "" },
+    { label: "미연락", value: views.open.length, unit: "명" },
+    { label: "영업 전달", value: data.length, unit: "명" },
+    {
+      label: "기한 준수율", value: onTimeRate,
+      hint: `${realClosed.length ? `실제 연락 ${realClosed.length}명 기준` : "실제 연락 기록 없음"}${simulatedCount ? ` · 데모 ${simulatedCount}명 제외` : ""}`,
+    },
+  ];
+  const priorityCounts = new Map<number, number>();
+  for (const lead of data) priorityCounts.set(lead.priority, (priorityCounts.get(lead.priority) ?? 0) + 1);
+
+  const selectView = (next: View) => {
+    setView(next);
+    setSelected(null);
+    setMobileDetail(false);
+  };
+
+  const openLead = (email: string) => {
+    if (!mobileDetail) focusDestination.current = "detail";
+    setSelected(email);
+    setMobileDetail(true);
+  };
+
+  const returnToQueue = () => {
+    focusDestination.current = "row";
+    setMobileDetail(false);
+  };
+
+  const onContacted = () => {
+    if (view !== "open" && view !== "overdue") return;
+    if (!mobileDetail) {
+      queueHeading.current?.focus({ preventScroll: true });
+      return;
+    }
+    focusDestination.current = "queue";
+    setMobileDetail(false);
+    setSelected(null);
+  };
 
   return (
     <>
-      <PageHeader eyebrow="운영" title="리드"
-        description="고객 기준 우선순위(P1 현장·메일 요청 > P2 설문 연락 희망 > P3 도입 긍정 > P4 구체적 질문 > P5 재참석·의사결정자)로 정렬합니다. 요청과 영업 질문은 바로, 나머지는 MQL(55점)을 넘으면 넘기고, 연락 기한은 처음 넘긴 날부터 7일입니다." />
-      <div className="grid grid-cols-4 gap-3 mb-5">
-        <Metric label="영업 전달" value={data.length} unit="명" hint={<span className="num">P1 {data.filter((l) => l.priority === 1).length} · P2 {data.filter((l) => l.priority === 2).length} · P3 {data.filter((l) => l.priority === 3).length} · P4 {data.filter((l) => l.priority === 4).length}</span>} />
-        <Metric label="미연락" value={open.length} unit="명" />
-        <Metric label="기한 지남" value={data.filter((l) => l.sla === "overdue").length} unit="명" />
-        <Metric label="SLA 준수율" value={realClosed.length ? `${Math.round((realClosed.filter((l) => l.sla === "met").length / realClosed.length) * 100)}%` : "-"}
-          hint={<span className="num">실제 연락 {realClosed.length}명 기준{closed.length - realClosed.length ? ` · 데모 가정 ${closed.length - realClosed.length}명 제외` : ""}</span>} />
+      <PageHeader title="리드" />
+
+      <div className={clsx(showMobileDetail && "hidden xl:block")}>
+        <dl aria-label="리드 현황" className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line lg:grid-cols-4">
+          {metrics.map(({ label, value, unit, hint, color }) => (
+            <div key={label} className="min-w-0 bg-white px-3.5 py-3 sm:px-4">
+              <dt className="text-xs font-medium text-ink-2">{label}</dt>
+              <dd className="mt-1 flex items-baseline gap-1">
+                <span className={clsx("num text-[26px] font-semibold leading-8 tracking-tight", color)}>{value}</span>
+                {unit && <span className="text-xs text-ink-2">{unit}</span>}
+              </dd>
+              {hint && <dd className="mt-1 text-xs text-ink-2">{hint}</dd>}
+            </div>
+          ))}
+        </dl>
+        <div role="group" aria-label="리드 상태" className="mb-4 flex flex-wrap items-center gap-x-4 border-b border-line">
+          {VIEWS.map(({ value, label }) => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => selectView(value)}
+              className={clsx("flex min-h-11 items-center gap-1.5 border-b-2 px-0.5 text-xs font-medium transition-colors",
+                view === value ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-ink")}>
+              {label}<span className="num">{views[value].length}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="mb-4"><Segmented<View> value={view} onChange={(v) => { setView(v); setSelected(null); }} options={[
-        { value: "open", label: "미연락", count: open.length }, { value: "overdue", label: "기한 지남", count: data.filter((l) => l.sla === "overdue").length },
-        { value: "closed", label: "연락 완료", count: closed.length }, { value: "all", label: "전체", count: data.length }]} /></div>
-
-      {list.length === 0 ? <div className="card"><Empty title="해당하는 리드가 없습니다" /></div> : (
-        <div className="grid grid-cols-[1fr_440px] gap-4 items-start">
-          <Card pad={false}>
-            <table className="w-full">
-              <thead><tr>
-                <th className="th">우선순위</th><th className="th">연락처</th><th className="th">전달 사유</th><th className="th">점수</th>
-                <th className="th">출처 행사</th><th className="th text-right">기한</th>
-              </tr></thead>
-              <tbody>
-                {list.map((l) => (
-                  <tr key={l.email} onClick={() => setSelected(l.email)}
-                    className={clsx("row-hover", current?.email === l.email && "bg-brand-50/60")}>
-                    <td className="td"><TierBadge tier={l.priority} /></td>
-                    <td className="td">
-                      <div className="flex items-center gap-2.5"><Avatar name={l.name} size={28} />
-                        <div><div className="font-medium">{l.name}</div><div className="text-2xs text-ink-3">{l.company} · {l.title}</div></div>
-                      </div>
-                    </td>
-                    <td className="td"><Badge tone={l.reasons[0].startsWith("MQL") ? "brand" : "neutral"}>{l.reasons[0]}</Badge>{l.reasons.length > 1 && <span className="text-2xs text-ink-3 ml-1">+{l.reasons.length - 1}</span>}</td>
-                    <td className="td"><ScoreBar score={l.card.score} compact /></td>
-                    <td className="td text-xs text-ink-2">{l.event_id}</td>
-                    <td className="td text-right">{l.simulated ? <Badge>데모 가정</Badge> : <Badge tone={SLA[l.sla].tone}>{SLA[l.sla].label(l.days_left)}</Badge>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-          {current && <LeadPanel key={current.email} lead={current} />}
-        </div>
-      )}
+      <div className={clsx("grid items-start gap-4", current && "xl:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)]")}>
+        <section aria-labelledby="lead-queue-heading" className={clsx("min-w-0 rounded-md border border-line bg-white", showMobileDetail && "hidden xl:block")}>
+          <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+            <h2 id="lead-queue-heading" ref={queueHeading} tabIndex={-1} className="text-sm font-semibold">
+              리드 목록
+            </h2>
+            <span className="text-xs text-ink-2">우선순위 · 연락 기한 순</span>
+          </header>
+          <details className="border-b border-line px-4">
+            <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-ink xl:min-h-0 xl:py-2.5">우선순위와 전달 기준</summary>
+            <p className="mb-3 text-xs leading-5 text-ink-2">연락 요청과 영업 질문은 바로 전달합니다. 나머지는 MQL 55점 이상일 때 전달합니다. 연락 기한은 처음 전달한 날부터 7일입니다.</p>
+            <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-xs">
+              {PRIORITIES.map((label, index) => {
+                const priority = index + 1;
+                return (
+                  <div key={label} className="contents">
+                    <dt className="num font-medium">P{priority}</dt>
+                    <dd className="text-ink-2">{label}</dd>
+                    <dd className="num text-right text-ink-2">{priorityCounts.get(priority) ?? 0}명</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </details>
+          {list.length === 0 ? <Empty title="해당하는 리드가 없습니다" /> : (
+            <ul className="divide-y divide-line/80 scroll-thin xl:max-h-[max(26rem,calc(100dvh-19rem))] xl:overflow-y-auto">
+              {list.map((lead) => {
+                const active = current?.email === lead.email;
+                return (
+                  <li key={lead.email}>
+                    <button type="button" aria-pressed={active} ref={active ? selectedRow : undefined} onClick={() => openLead(lead.email)}
+                      className={clsx("group grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] gap-3 border-l-2 px-3.5 py-3 text-left transition-colors focus-visible:outline-offset-[-3px] sm:px-4",
+                        active ? "border-l-brand bg-brand-50/65" : "border-l-transparent hover:bg-canvas/70")}>
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-semibold">{lead.name}</span>
+                          <span className="num text-xs font-medium text-ink-2">P{lead.priority}</span>
+                        </span>
+                        <span className="mt-0.5 block break-words text-sm">
+                          {lead.reasons[0] || "사유 미기록"}
+                          {lead.reasons.length > 1 && <span className="num ml-1.5 text-xs text-ink-2">외 {lead.reasons.length - 1}건</span>}
+                        </span>
+                        <span className="mt-1 block break-words text-xs text-ink-2">
+                          {[lead.company, lead.title, lead.event_id, `점수 ${lead.card.score}`].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <span className="flex items-start gap-2 whitespace-nowrap">
+                        <span className="grid justify-items-end gap-0.5">
+                          <DeadlineStatus lead={lead} />
+                          <time dateTime={lead.due_on} className="num text-xs text-ink-2">{fmtDate(lead.due_on)}</time>
+                        </span>
+                        <ChevronRight aria-hidden="true" size={15} className="mt-0.5 hidden shrink-0 text-ink-3 group-aria-pressed:text-brand sm:block" />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        {current && (
+          <div className={clsx("min-w-0", !showMobileDetail && "hidden xl:block")}>
+            <button type="button" ref={backButton} onClick={returnToQueue}
+              className="mb-3 inline-flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-ink-2 hover:text-ink xl:hidden">
+              <ArrowLeft size={16} aria-hidden="true" />리드 목록으로
+            </button>
+            <LeadPanel key={current.email} lead={current} onContacted={onContacted} />
+          </div>
+        )}
+      </div>
     </>
   );
 }
 
-function LeadPanel({ lead }: { lead: Lead }) {
+function LeadPanel({ lead, onContacted }: { lead: Lead; onContacted: () => void }) {
   const [note, setNote] = useState("");
   const act = useAction<{ note: string }>();
   const toast = useToast();
-  const nav = useNavigate();
   const { asOf } = useAsOf();
   const c = lead.card;
 
   return (
-    <div className="card sticky top-20 overflow-hidden max-h-[calc(100vh-100px)] overflow-y-auto scroll-thin">
-      <div className="px-5 py-4 border-b border-line">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <button onClick={() => nav(`/contacts/${encodeURIComponent(lead.email)}`)} className="text-[15px] font-semibold hover:underline underline-offset-2">{lead.name}</button>
-            <div className="text-xs text-ink-3 mt-0.5">{lead.company} · {lead.title}</div>
+    <section aria-labelledby="lead-detail-heading" className="min-w-0 divide-y divide-line rounded-md border border-line bg-white">
+      <header className="px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="lead-detail-heading" className="break-words text-lg font-semibold leading-6 tracking-tight">
+              <Link to={`/contacts/${encodeURIComponent(lead.email)}`} className="underline-offset-4 hover:underline">{lead.name}</Link>
+            </h2>
+            <p className="mt-1 break-words text-xs text-ink-2">{[lead.company, lead.title].filter(Boolean).join(" · ")}</p>
           </div>
-          <div className="flex items-center gap-1.5"><TierBadge tier={lead.priority} label={lead.card.tier_label} /><Badge tone={SLA[lead.sla].tone}>{SLA[lead.sla].label(lead.days_left)}</Badge></div>
+          <span className="num text-xs font-medium text-ink-2">
+            P{lead.priority}{c.tier_label && ` · ${c.tier_label}`}
+          </span>
         </div>
-        <div className="text-2xs text-ink-3 mt-2 num">전달 {fmtDate(lead.created_on)} · 기한 {fmtDate(lead.due_on)} · 출처 {lead.event}</div>
+        <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-xs">
+          <dt className="font-medium text-ink-2">연락 기한</dt>
+          <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <time dateTime={lead.due_on} className="num font-medium">{fmtDate(lead.due_on, true)}</time>
+            <DeadlineStatus lead={lead} />
+          </dd>
+          <dt className="font-medium text-ink-2">전달 사유</dt>
+          <dd className="break-words font-medium">{lead.reasons.join(" · ") || "사유 미기록"}</dd>
+          <dt className="font-medium text-ink-2">출처 행사</dt>
+          <dd className="break-words">{lead.event}</dd>
+          <dt className="font-medium text-ink-2">전달일</dt>
+          <dd><time dateTime={lead.created_on} className="num">{fmtDate(lead.created_on, true)}</time></dd>
+        </dl>
+        {c.consent_sales === true && <p className="mt-3 text-xs text-ink-2">영업 연락 동의</p>}
+        {c.consent_sales === false && (
+          <p className="mt-4 border-l-2 border-warn/40 pl-3 text-xs leading-5 text-warn">영업 연락 미동의 · 본인이 요청한 내용에 한해 답변합니다.</p>
+        )}
+      </header>
+
+      <div className="px-4 py-4 sm:px-5">
+        {lead.status === "open" ? (
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (act.isPending) return;
+            act.mutateAsync({ path: `/api/leads/${encodeURIComponent(lead.email)}/${lead.event_id}/contacted`, body: { note } }).then(
+              () => { toast(`${lead.name}님 연락 완료 (${fmtDate(asOf)})`); onContacted(); },
+              (error) => toast(String(error.message), "bad"),
+            );
+          }}>
+            <label htmlFor="lead-contact-note" className="mb-1.5 block text-xs font-medium">연락 결과 메모 <span className="font-normal text-ink-2">(선택)</span></label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input id="lead-contact-note" className="input h-11 min-w-0 flex-1 xl:h-9" value={note} onChange={(event) => setNote(event.target.value)} />
+              <button type="submit" className="btn-primary h-11 sm:self-start xl:h-9" disabled={act.isPending}>
+                <CheckCircle2 size={15} aria-hidden="true" />{act.isPending ? "저장 중" : "연락 완료"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="text-xs leading-5 text-ink-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className={clsx("font-semibold", !lead.simulated && "text-good")}>{lead.simulated ? "연락 기록" : "연락 완료"}</span>
+              {lead.contacted_on && <time dateTime={lead.contacted_on} className="num">{fmtDate(lead.contacted_on)}</time>}
+            </div>
+            {lead.note && <p className="mt-1 break-words whitespace-pre-wrap">{lead.note}</p>}
+          </div>
+        )}
       </div>
 
-      <div className="px-5 py-4 border-b border-line">
-        <div className="flex items-baseline justify-between mb-2">
-          <span className="text-xs font-semibold">리드 점수 근거</span>
-          <span className="num text-xs text-ink-3">적합도 {c.fit} + 관여도 {c.engagement} = <b className="text-ink">{c.score}</b></span>
-        </div>
-        <ul className="space-y-1.5">
-          {c.signals.map((s, i) => (
-            <li key={i} className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-2">
-                <span className={clsx("w-1.5 h-1.5 rounded-full", s.kind === "fit" ? "bg-info" : s.kind === "trigger" ? "bg-night" : "bg-brand")} />
-                {s.label}
-              </span>
-              <span className="num text-ink-3">{s.kind === "trigger" ? "즉시 전달" : `+${s.points}`}</span>
+      <section className="space-y-3 px-4 py-4 sm:px-5">
+        <h3 className="text-sm font-semibold">연락 전 확인</h3>
+        {c.questions.length === 0 && <p className="text-xs text-ink-2">사전 질문이 없습니다.</p>}
+        {c.questions.map((q, index) => (
+          <div key={index} className="border-b border-line/70 pb-3 text-xs leading-5 last:border-0 last:pb-0">
+            <p className="text-ink-2">{q.event}에서 물은 것</p>
+            <p className="mt-0.5 break-words font-medium">{q.question}</p>
+            {q.needs_sales && <p className="mt-2 border-l-2 border-warn/40 pl-3 text-ink-2">
+              <span className="font-medium text-warn">영업이 답해야 할 질문</span> · {q.sales_reason}<br />
+              감사 메일에서 담당자 연락을 안내했습니다. {q.reference && `참고 정보 · ${q.reference}`}
+            </p>}
+            {q.answer && <p className="mt-1 break-words text-ink-2"><span className="font-medium">이미 보낸 답변</span> · {q.answer}</p>}
+            {!!q.next_articles?.length && <p className="mt-1 break-words text-ink-2"><span className="font-medium">함께 보낼 글</span> · {q.next_articles.map((title) => `「${title}」`).join(", ")}</p>}
+          </div>
+        ))}
+        {c.surveys.map((s, index) => (
+          <p key={`survey-${index}`} className="break-words text-xs leading-5 text-ink-2">
+            <span className="font-medium">설문 · {s.event}</span> · 만족도 {s.satisfaction}/5 · 도입 검토 {s.adoption} · 관심 {s.wanted_topic ?? "—"}{s.wants_contact && " · 연락 희망"}
+          </p>
+        ))}
+        {c.staff_notes?.map((n, index) => (
+          <div key={`note-${index}`} className="border-l-2 border-line-strong pl-3 text-xs leading-5">
+            <p className="text-ink-2"><span className="font-medium">현장 메모</span> · {n.staff} · {fmtDate(n.date)}{n.follow_up && " · 후속 연락 약속"}</p>
+            <p className="break-words whitespace-pre-wrap">{n.note}</p>
+          </div>
+        ))}
+        {c.prior_contacts.map((contact, index) => (
+          <p key={`contact-${index}`} className="break-words text-xs leading-5 text-ink-2"><span className="font-medium">이전 연락</span> · {contact}</p>
+        ))}
+      </section>
+
+      <details className="px-4 sm:px-5">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">리드 점수 근거
+          <span className="num ml-1.5 text-xs font-normal text-ink-2">적합도 {c.fit} + 관여도 {c.engagement} = {c.score}</span>
+        </summary>
+        <ul className="mb-4 space-y-1.5 text-xs">
+          {c.signals.map((signal, index) => (
+            <li key={index} className="flex justify-between gap-3">
+              <span>{signal.label}</span>
+              <span className="num shrink-0 text-ink-2">{signal.kind === "trigger" ? "즉시 전달" : `+${signal.points}`}</span>
             </li>
           ))}
         </ul>
-      </div>
-
-      <div className="px-5 py-4 border-b border-line">
-        <InsightPanel insight={lead.insight} account={lead.account_insight} compact />
-      </div>
-
-      <div className="px-5 py-4 border-b border-line space-y-3 max-h-[300px] overflow-y-auto scroll-thin">
-        <div className="text-xs font-semibold">연락 전에 알아야 할 것</div>
-        {c.questions.length === 0 && <div className="text-xs text-ink-3">사전 질문은 없습니다.</div>}
-        {c.questions.map((q, i) => (
-          <div key={i} className="text-xs">
-            <div className="text-ink-3">{q.event}에서 물은 것</div>
-            <div className="font-medium mt-0.5">{q.question}</div>
-            {q.needs_sales && <div className="mt-1.5 rounded-md bg-warn-bg px-3 py-2 text-warn leading-5"><b>영업이 답해야 할 질문</b> · {q.sales_reason}<br />
-              <span className="text-ink-2">감사 메일에서 담당자 연락을 안내했습니다. 참고 정보: {q.reference}</span></div>}
-            {q.answer && <div className="mt-1.5 rounded-md bg-canvas px-3 py-2 text-ink-2 leading-5"><span className="text-ink-3">이미 보낸 답변 · </span>{q.answer}</div>}
-            {q.next_articles && q.next_articles.length > 0 && <div className="mt-1.5 text-ink-3">함께 보낼 글: {q.next_articles.map((t) => `「${t}」`).join(", ")}</div>}
-          </div>
-        ))}
-        {c.surveys.map((s, i) => (
-          <div key={`s${i}`} className="text-xs text-ink-2">설문 · {s.event}: 만족도 {s.satisfaction}/5 · 도입 검토 {s.adoption} · 관심 {s.wanted_topic ?? "-"}{s.wants_contact && " · 연락 희망"}</div>
-        ))}
-        {c.staff_notes?.map((n, i) => (
-          <div key={`n${i}`} className="text-xs rounded-md bg-[#FFF8E1] px-3 py-2 text-ink-2 leading-5">
-            <span className="text-ink-3">현장 메모 · {n.staff} · {fmtDate(n.date)}{n.follow_up ? " · 후속 연락 약속" : ""}</span><br />{n.note}
-          </div>
-        ))}
-        {c.prior_contacts.map((p, i) => <div key={`p${i}`} className="text-xs text-ink-2">이전 연락 · {p}</div>)}
-        {c.consent_sales === false && <div className="text-xs text-warn">영업 연락 미동의 · 본인 요청에 대한 응대로만 연락</div>}
-      </div>
-
-      <div className="px-5 py-4">
-        {lead.status === "open" ? (
-          <form className="flex gap-2" onSubmit={(e) => {
-            e.preventDefault();
-            // 연락 완료가 되면 이 패널은 목록에서 빠져 사라지므로, 콜백 대신 promise로 알림을 띄웁니다.
-            act.mutateAsync({ path: `/api/leads/${encodeURIComponent(lead.email)}/${lead.event_id}/contacted`, body: { note } })
-              .then(() => toast(`${lead.name}님 연락 완료 (${fmtDate(asOf)})`), (e) => toast(String(e.message), "bad"));
-          }}>
-            <input className="input flex-1" placeholder="연락 결과 메모" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn-primary"><CheckCircle2 size={14} />연락 완료</button>
-          </form>
-        ) : <div className="text-xs text-ink-2"><span className="text-good font-semibold">연락 완료</span> · {fmtDate(lead.contacted_on)} · {lead.note}</div>}
-      </div>
-    </div>
+      </details>
+      <details className="px-4 sm:px-5">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">구매 맥락과 제안</summary>
+        <div className="pb-4 [&_.rounded-lg]:rounded-none [&_.rounded-lg]:border-0 [&_.rounded-lg]:bg-transparent [&_.rounded-lg]:p-0 [&_.grid-cols-3]:grid-cols-1 sm:[&_.grid-cols-3]:grid-cols-3">
+          <InsightPanel insight={lead.insight} account={lead.account_insight} compact />
+        </div>
+      </details>
+    </section>
   );
 }

@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, ChevronRight, Clock3, FileCheck2, Inbox, type LucideIcon } from "lucide-react";
 import { useApi, type EventRow, type Overview as OverviewData } from "../lib/api";
 import { Funnel, StackBar } from "../components/charts";
-import { Badge, Card, ErrorNote, LEVEL, Loading, Metric, PageHeader, TargetMetric, fmtDate, pct, type Tone } from "../components/ui";
+import { Badge, Card, ErrorNote, LEVEL, Loading, Metric, MetricGroup, PageHeader, TargetMetric, fmtDate, pct, type Tone } from "../components/ui";
 
 export const STAGE: Record<EventRow["stage"], { label: string; tone: Tone }> = {
   not_started: { label: "종료 처리 전", tone: "neutral" },
@@ -12,9 +12,8 @@ export const STAGE: Record<EventRow["stage"], { label: string; tone: Tone }> = {
 };
 
 const ATTENTION_TONES: Partial<Record<Tone, string>> = {
-  bad: "bg-bad-bg text-bad",
-  warn: "bg-warn-bg text-warn",
-  good: "bg-good-bg text-good",
+  bad: "text-bad",
+  warn: "text-warn",
 };
 
 interface AttentionItem {
@@ -22,7 +21,7 @@ interface AttentionItem {
   Icon: LucideIcon;
   tone: Tone;
   title: string;
-  detail: string;
+  detail?: string;
   quantity?: string;
   to: string;
 }
@@ -41,14 +40,13 @@ export default function Overview() {
   const findings = attention.review.map<AttentionItem>((reason) => ({
     id: `finding-${reason.code}`, Icon: Inbox, tone: LEVEL[reason.level].tone,
     title: reason.label, quantity: `${reason.count}건`,
-    detail: reason.level === "block" ? "수정할 초안 보기" : "해당 초안 보기",
     to: `/review?${new URLSearchParams({ finding: reason.code })}`,
   }));
   const urgent: (AttentionItem | false)[] = [
     ...findings.filter((item) => item.tone === "bad"),
     attention.leads_overdue > 0 && {
       id: "leads-overdue", Icon: Clock3, tone: "bad", title: "연락 기한이 지난 리드",
-      quantity: `${attention.leads_overdue}건`, detail: "리드 연락 기록 확인", to: "/leads",
+      quantity: `${attention.leads_overdue}건`, to: "/leads",
     },
     ...attention.events_not_closed.map((eventId): AttentionItem => ({
       id: `event-${eventId}`, Icon: AlertCircle, tone: "bad", title: data.events.find((event) => event.event_id === eventId)?.name ?? eventId,
@@ -58,15 +56,15 @@ export default function Overview() {
   const followUp: (AttentionItem | false)[] = [
     attention.leads_due_soon > 0 && {
       id: "leads-due-soon", Icon: Clock3, tone: "warn", title: "2일 안에 마감되는 리드",
-      quantity: `${attention.leads_due_soon}건`, detail: "리드 연락 기한 확인", to: "/leads",
+      quantity: `${attention.leads_due_soon}건`, to: "/leads",
     },
     ...findings.filter((item) => item.tone !== "bad"),
     attention.answers_unreviewed > 0 && {
       id: "answers-unreviewed", Icon: FileCheck2, tone: "warn", title: "답변 라이브러리 검수",
-      quantity: `${attention.answers_unreviewed}종`, detail: "미검수 답변 확인", to: "/content",
+      quantity: `${attention.answers_unreviewed}종`, to: "/content",
     },
     attention.auto_ready > 0 && {
-      id: "auto-ready", Icon: CheckCircle2, tone: "good", title: "자동 승인 대기",
+      id: "auto-ready", Icon: CheckCircle2, tone: "neutral", title: "자동 승인 대기",
       quantity: `${attention.auto_ready}통`, detail: "정책 기준을 충족한 초안", to: "/review?level=auto",
     },
   ];
@@ -77,7 +75,7 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader eyebrow={`2026년 3분기 · 기준일 ${fmtDate(data.as_of, true)}`} title="개요" />
+      <PageHeader eyebrow="2026년 3분기" title="개요" />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
         <div className="min-w-0">
@@ -93,17 +91,15 @@ export default function Overview() {
             <div className="divide-y divide-line">
               {attentionGroups.map(({ label, items }) => (
                 <section key={label} className="py-3 first:pt-0 last:pb-0">
-                  <h3 className="mb-1 text-xs font-semibold text-ink-2">{label}</h3>
+                  <h3 className="mb-1 text-xs font-medium text-ink-3">{label}</h3>
                   <ul className="-mx-2">
                     {items.map(({ id, Icon, tone, title, detail, quantity, to }) => (
                       <li key={id}>
-                        <Link to={to} className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-brand-50 focus-visible:bg-brand-50">
-                          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${ATTENTION_TONES[tone] ?? "bg-canvas text-ink-2"}`}>
-                            <Icon size={16} aria-hidden="true" />
-                          </span>
+                        <Link to={to} className="group flex min-h-10 items-center gap-3 px-2 py-2 transition-colors hover:bg-canvas focus-visible:bg-canvas">
+                          <Icon size={16} aria-hidden="true" className={`shrink-0 ${ATTENTION_TONES[tone] ?? "text-ink-3"}`} />
                           <span className="min-w-0 flex-1">
                             <span className="block break-words text-sm font-medium">{title}</span>
-                            <span className="block text-2xs text-ink-2">{detail}</span>
+                            {detail && <span className="block text-xs text-ink-3">{detail}</span>}
                           </span>
                           {quantity && <span className="num shrink-0 whitespace-nowrap text-sm font-semibold">{quantity}</span>}
                           <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-3 group-hover:text-brand group-focus-visible:text-brand" />
@@ -118,44 +114,35 @@ export default function Overview() {
         </Card>
 
         <div className="grid min-w-0 gap-4 lg:col-span-2 xl:grid-cols-2 xl:gap-3">
-          <section className="flex min-w-0 flex-col">
-            <h2 className="mb-2 px-0.5 text-xs font-semibold text-ink-2">목표 대비</h2>
-            <div className="grid flex-1 gap-3 sm:grid-cols-2">
-              <TargetMetric hasData={speed.events > 0} label="첫 연락 기한 준수"
+          <MetricGroup title="목표 대비" cols={2}>
+              <TargetMetric contained={false} hasData={speed.events > 0} label="첫 연락 일정 준수"
                 value={speed.events ? `${speed.on_target}/${speed.events}` : "—"} progress={speedPct} target={100}
                 targetLabel={`D+${speed.target_days} 이내`}
-                definition="종료 처리한 행사 중 첫 연락이 목표 기한 안에 나간 행사의 수"
+                definition="첫 연락 일정이 있는 행사 중 목표 기한 안에 연락을 잡은 행사의 수"
                 detail={speed.median_days === null ? "집계할 행사 기록이 없습니다" : <span className="num">중앙값 D+{speed.median_days}</span>}
-                gapText={speedPct >= 100 ? "모든 행사 기한 준수" : `${speed.events - speed.on_target}개 행사 기한 초과`} />
-              <TargetMetric hasData={rel.total > 0} label="맞춤 메일 비율" value={rel.total ? `${relPct}%` : "—"}
+                gapText={speedPct >= 100 ? "모든 일정 목표 기한 내" : `${speed.events - speed.on_target}개 행사 일정이 목표 기한을 넘겼습니다`} />
+              <TargetMetric contained={false} hasData={rel.total > 0} label="맞춤 메일 비율" value={rel.total ? `${relPct}%` : "—"}
                 progress={relPct} target={rel.target_pct} targetLabel={`${rel.target_pct}%`}
                 definition="발송한 메일 중 본인 신호에 맞춘 메일의 비율"
                 detail={rel.total ? <span className="num">발송 {rel.total}통 중 {rel.explicit}통</span> : "아직 발송 기록이 없습니다"}
                 gapText={relPct >= rel.target_pct ? "목표 달성" : `목표까지 ${rel.target_pct - relPct}%p`} />
-            </div>
-          </section>
-          <section className="flex min-w-0 flex-col">
-            <div className="mb-2 flex flex-wrap items-baseline gap-x-2 px-0.5">
-              <h2 className="text-xs font-semibold text-ink-2">활동</h2>
-              <span className="text-2xs text-ink-3">3분기 누적</span>
-            </div>
-            <div className="grid flex-1 gap-3 sm:grid-cols-2">
-              <Metric label="전달된 글" value={kpis.reach.articles_delivered} unit="건"
+          </MetricGroup>
+          <MetricGroup title="활동" scope="3분기 누적" cols={2}>
+              <Metric contained={false} label="전달된 글" value={kpis.reach.articles_delivered} unit="건"
                 hint={<span className="num">{kpis.reach.contacts_reached}명에게 도달</span>} />
-              <Metric label="영업 전달 리드" value={kpis.leads.total} unit="명"
+              <Metric contained={false} label="영업 전달 리드" value={kpis.leads.total} unit="명"
                 hint={<span className="num">미연락 {kpis.leads.open} · 기한 지남 {kpis.leads.overdue}</span>} />
-            </div>
-          </section>
+          </MetricGroup>
         </div>
       </div>
 
-      <Card title="행사별 진행" description="다음 날 감사 메일 · 14일 뒤 관심 주제 글" pad={false}
+      <Card title="행사별 진행" pad={false}
         className="mb-6 min-w-0 overflow-hidden">
         {data.events.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-2">기준일까지 열린 행사가 없습니다.</p> : (
           <div className="overflow-x-auto scroll-thin focus-visible:outline-offset-[-2px]" role="region" aria-label="행사별 진행 표" tabIndex={0}>
             <table className="w-full">
               <thead><tr>
-                <th scope="col" className="th">행사</th><th scope="col" className="th">상태</th><th scope="col" className="th text-right">첫 연락</th>
+                <th scope="col" className="th">행사</th><th scope="col" className="th">상태</th><th scope="col" className="th text-right">첫 연락 일정</th>
                 <th scope="col" className="th text-right">맞춤 비율</th><th scope="col" className="th text-right">글 전달</th>
                 <th scope="col" className="th text-right">리드</th><th scope="col" className="th text-right">검토 대기</th>
                 <th scope="col" className="th w-8"><span className="sr-only">행사 상세</span></th>

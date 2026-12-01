@@ -1,10 +1,21 @@
-import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Play, Send, Sparkles, Wand2 } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarPlus, FileCheck2, FilePlus2, Send } from "lucide-react";
+import clsx from "clsx";
 import { useAction, useApi, type EventRow } from "../lib/api";
-import { Badge, Card, ErrorNote, Loading, Metric, PageHeader, fmtDate, pct, useToast } from "../components/ui";
+import { Badge, ErrorNote, Loading, PageHeader, fmtDate, pct, useToast } from "../components/ui";
 import { STAGE } from "./Overview";
 
-interface Step { label: string; when: string; audience: string; total: number; pending: number; approved: number; sent: number; skipped: number }
+interface Step {
+  label: string;
+  when: string;
+  audience: string;
+  total: number;
+  pending: number;
+  approved: number;
+  sent: number;
+  skipped: number;
+}
+
 interface Detail extends EventRow {
   segments: { attended: number; absent: number; consent: number; asked: number; repeat: number };
   steps: Step[];
@@ -12,91 +23,191 @@ interface Detail extends EventRow {
 
 export default function ProgramDetail() {
   const { id } = useParams();
-  const nav = useNavigate();
   const toast = useToast();
   const { data, error, isLoading } = useApi<Detail>(`/api/events/${id}`, false);
   const act = useAction();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
 
-  const run = (path: string, msg: (r: any) => string) =>
-    act.mutate({ path }, { onSuccess: (r) => toast(msg(r)), onError: (e) => toast(String(e.message), "bad") });
+  const run = <Result,>(path: string, message: (result: Result) => string) => {
+    if (act.isPending) return;
+    act.mutate({ path }, { onSuccess: (result) => toast(message(result as Result)), onError: (error) => toast(error.message, "bad") });
+  };
+  const pendingPath = act.isPending ? act.variables?.path : undefined;
+  const closePath = `/api/events/${id}/close`;
+  const approvePath = `/api/review/approve-auto?event=${id}`;
+  const sendPath = `/api/review/send?event=${id}`;
+  const followupsPath = `/api/events/${id}/followups`;
   const closed = data.messages > 0;
-  const approvedWaiting = data.steps.reduce((s, x) => s + x.approved, 0);
+  const needsReview = closed && data.pending > 0;
+  const canScheduleFollowups = closed && data.followups === 0;
+  const approvedWaiting = data.steps.reduce((count, step) => count + step.approved, 0);
   const s = data.segments;
+  const stage = STAGE[data.stage];
+
+  const metrics = [
+    {
+      label: "첫 연락 일정",
+      value: data.first_touch_days === null ? "—" : `D+${data.first_touch_days}`,
+      hint: data.first_touch_days === null ? "목표 D+1 · 일정 없음"
+        : data.first_touch_on_target ? "목표 D+1 충족" : "목표 D+1 초과",
+      late: data.first_touch_days !== null && !data.first_touch_on_target,
+    },
+    {
+      label: "맞춤 비율",
+      value: data.thanks_sent > 0 ? `${pct(data.explicit, data.thanks_sent)}%` : "—",
+      hint: data.thanks_sent > 0 ? `${data.explicit} / ${data.thanks_sent}통` : "발송 기록 없음",
+    },
+    { label: "전달된 글", value: `${data.articles}건` },
+    { label: "리드 전달", value: `${data.leads}명` },
+    { label: "검토 대기", value: `${data.pending}통`, late: data.pending > 0 },
+  ];
+  const participants = [
+    { label: "참석", value: s.attended, base: s.attended + s.absent },
+    { label: "수신 동의 (참석자 중)", value: s.consent, base: s.attended },
+    { label: "사전 질문 남김", value: s.asked, base: s.attended },
+    { label: "재참석", value: s.repeat, base: s.attended },
+  ];
+
+  const stepsByTime = new Map<string, Step[]>();
+  for (const step of data.steps) {
+    const group = stepsByTime.get(step.when) ?? [];
+    group.push(step);
+    stepsByTime.set(step.when, group);
+  }
 
   return (
     <>
-      <button onClick={() => nav("/programs")} className="btn-ghost -ml-3 mb-2 h-7 text-xs"><ArrowLeft size={14} />행사 여정</button>
-      <PageHeader eyebrow={`${data.event_id} · ${data.type}`} title={data.name}
-        description={<span className="num">{fmtDate(data.date, true)} · 신청 {data.applied}명 · 참석 {data.attended}명 · 설문 응답 {data.survey_responses}건</span>}
-        actions={<>
-          <Badge tone={STAGE[data.stage].tone} dot className="mr-1">{STAGE[data.stage].label}</Badge>
-          {!closed && <button className="btn-primary" onClick={() => run(`/api/events/${id}/close`, (r) => `초안 ${r.saved}통을 만들었습니다`)}><Play size={14} />행사 종료 처리</button>}
-          {closed && data.pending > 0 && <button className="btn-secondary" onClick={() => run(`/api/review/approve-auto?event=${id}`, (r) => `${r.approved}통 자동 승인`)}><Sparkles size={14} />자동 승인 실행</button>}
-          {closed && data.pending > 0 && <button className="btn-primary" onClick={() => nav(`/review?event=${id}`)}>검토함에서 보기</button>}
-          {approvedWaiting > 0 && <button className="btn-primary" onClick={() => run(`/api/review/send?event=${id}`, (r) => `${r.sent}통 발송 기록`)}><Send size={14} />승인분 발송</button>}
-          {closed && data.followups === 0 && <button className="btn-secondary" onClick={() => run(`/api/events/${id}/followups`, (r) => `후속 글 ${r.saved}통 예약 (간격 조정 ${r.deferred})`)}><Wand2 size={14} />D+14 후속 글 예약</button>}
-        </>} />
+      <Link to="/programs" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink-2 underline-offset-4 hover:text-brand hover:underline sm:min-h-8">
+        <ArrowLeft size={16} aria-hidden="true" />행사 여정
+      </Link>
+      <PageHeader title={data.name}
+        description={<span className="num">{data.event_id} · {data.type} · <time dateTime={data.date}>{fmtDate(data.date, true)}</time> · 신청 {data.applied}명 · 참석 {data.attended}명 · 설문 응답 {data.survey_responses}건</span>}
+        actions={<Badge tone={stage.tone} dot>{stage.label}</Badge>} />
 
-      <div className="grid grid-cols-5 gap-3 mb-4">
-        <Metric label="행사 후 첫 연락" value={data.first_touch_days === null ? "-" : `D+${data.first_touch_days}`}
-          target="D+1" met={data.first_touch_days === null ? undefined : data.first_touch_on_target}
-          hint={data.first_touch_days === null ? "종료 처리 전" : undefined} />
-        <Metric label="맞춤 비율" value={`${pct(data.explicit, data.thanks_sent)}%`} hint={<span className="num">{data.explicit} / {data.thanks_sent}통</span>} />
-        <Metric label="전달된 글" value={data.articles} unit="건" />
-        <Metric label="리드 전달" value={data.leads} unit="명" />
-        <Metric label="검토 대기" value={data.pending} unit="통" />
-      </div>
+      {(!closed || needsReview || approvedWaiting > 0 || canScheduleFollowups) && (
+        <div className="mb-5 space-y-2" aria-busy={act.isPending}>
+          <div role="group" aria-label="행사 작업" className="flex flex-wrap items-center gap-2">
+            {!closed && (
+              <button type="button" className="btn-primary h-11 sm:h-9" disabled={act.isPending}
+                onClick={() => run<{ saved: number }>(closePath, (result) => `초안 ${result.saved}통을 만들었습니다`)}>
+                <FilePlus2 size={15} aria-hidden="true" />{pendingPath === closePath ? "종료 처리 중…" : "행사 종료 처리"}
+              </button>
+            )}
+            {needsReview && (
+              <>
+                <Link to={`/review?event=${id}`} className="btn-primary h-11 sm:h-9">검토함에서 보기</Link>
+                <button type="button" className="btn-secondary h-11 sm:h-9" disabled={act.isPending}
+                  onClick={() => run<{ approved: number }>(approvePath, (result) => `${result.approved}통 자동 승인`)}>
+                  <FileCheck2 size={15} aria-hidden="true" />{pendingPath === approvePath ? "자동 승인 중…" : "자동 승인 실행"}
+                </button>
+              </>
+            )}
+            {approvedWaiting > 0 && (
+              <button type="button" aria-describedby="program-record-notice"
+                className={clsx("h-11 sm:h-9", needsReview || !closed ? "btn-secondary" : "btn-primary")} disabled={act.isPending}
+                onClick={() => run<{ sent: number }>(sendPath, (result) => `${result.sent}통 발송 기록`)}>
+                <Send size={15} aria-hidden="true" />{pendingPath === sendPath ? "기록 남기는 중…" : "승인분 발송"}
+              </button>
+            )}
+            {canScheduleFollowups && (
+              <button type="button" className={clsx("h-11 sm:h-9", needsReview || approvedWaiting > 0 ? "btn-secondary" : "btn-primary")}
+                disabled={act.isPending} onClick={() => run<{ saved: number; deferred: number }>(followupsPath,
+                  (result) => `후속 글 ${result.saved}통 예약 (간격 조정 ${result.deferred})`)}>
+                <CalendarPlus size={15} aria-hidden="true" />{pendingPath === followupsPath ? "예약 중…" : "D+14 후속 글 예약"}
+              </button>
+            )}
+          </div>
+          {approvedWaiting > 0 && <p id="program-record-notice" className="text-sm text-ink-2">승인된 메일 {approvedWaiting}통의 발송 기록을 남깁니다.</p>}
+        </div>
+      )}
 
-      <div className="grid grid-cols-[1fr_320px] gap-4">
-        <Card title="여정 단계" description="단계마다 대상과 처리 상태" pad={false}>
-          <table className="w-full">
-            <thead><tr>
-              <th className="th">단계</th><th className="th">대상</th><th className="th">시점</th>
-              <th className="th text-right">초안</th><th className="th w-[220px]">처리</th>
-            </tr></thead>
-            <tbody>
-              {data.steps.map((st) => (
-                <tr key={st.label}>
-                  <td className="td font-medium">{st.label}</td>
-                  <td className="td text-ink-2 text-xs">{st.audience}</td>
-                  <td className="td text-ink-3 text-xs num">{st.when}</td>
-                  <td className="td text-right num font-semibold">{st.total}</td>
-                  <td className="td">
-                    {st.total === 0 ? <span className="text-xs text-ink-4">{closed ? "대상 없음" : "종료 처리 전"}</span> : (
-                      <div>
-                        <div className="flex h-1.5 rounded-full overflow-hidden bg-[#EDECE8] gap-[2px]">
-                          <div className="bg-after" style={{ width: `${(st.sent / st.total) * 100}%` }} />
-                          <div className="bg-[#6C9A7E]" style={{ width: `${(st.approved / st.total) * 100}%` }} />
-                          <div className="bg-warn/70" style={{ width: `${(st.pending / st.total) * 100}%` }} />
-                        </div>
-                        <div className="text-2xs text-ink-3 mt-1 num">발송 {st.sent} · 승인 {st.approved} · 검토 {st.pending}{st.skipped ? ` · 제외 ${st.skipped}` : ""}</div>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+      <dl aria-label="행사 지표" className="mb-6 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-line py-4 sm:grid-cols-3 lg:grid-cols-5">
+        {metrics.map(({ label, value, hint, late }) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-sm text-ink-2">{label}</dt>
+            <dd className={clsx("num mt-0.5 text-xl font-semibold leading-7", late && "text-warn")}>{value}</dd>
+            {hint && <dd className="mt-0.5 text-xs leading-5 text-ink-2">{hint}</dd>}
+          </div>
+        ))}
+      </dl>
 
-        <Card title="참가자 구성" description="개인화에 쓸 수 있는 신호">
-          <div className="space-y-3">
-            {[
-              ["참석", s.attended, s.attended + s.absent],
-              ["수신 동의 (참석자 중)", s.consent, s.attended],
-              ["사전 질문 남김", s.asked, s.attended],
-              ["재참석", s.repeat, s.attended],
-            ].map(([k, v, base]) => (
-              <div key={k as string}>
-                <div className="flex justify-between text-xs"><span className="text-ink-2">{k}</span><span className="num font-semibold">{v}<span className="text-ink-3 font-normal"> / {base}</span></span></div>
-                <div className="h-1.5 rounded-full bg-[#EDECE8] mt-1.5 overflow-hidden"><div className="h-full bg-brand rounded-full" style={{ width: `${pct(v as number, base as number)}%` }} /></div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)]">
+        <section aria-labelledby="event-journey" className="min-w-0 rounded-lg border border-line bg-white px-4 py-5 sm:px-5 lg:px-6">
+          <h2 id="event-journey" className="mb-4 text-base font-semibold">여정 단계</h2>
+          <ol className="ml-1.5 space-y-5 border-l border-line pl-5">
+            {Array.from(stepsByTime, ([when, steps]) => {
+              const [day, ...timingParts] = when.split(" ");
+              const timing = timingParts.join(" ").replace(/^· /, "");
+              return (
+                <li key={when} className="relative min-w-0">
+                  <span aria-hidden="true" className="absolute -left-[25px] top-2 size-2 rounded-full bg-ink-3 ring-4 ring-white" />
+                  <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="num text-base font-semibold">{day}</span>
+                    {timing && <span className="num text-sm font-normal text-ink-2">{timing}</span>}
+                  </h3>
+                  <ul className="mt-2 divide-y divide-line border-t border-line">
+                    {steps.map((step) => <StepRow key={step.label} step={step} closed={closed} />)}
+                  </ul>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section aria-labelledby="event-participants" className="rounded-lg border border-line bg-white px-4 py-5 sm:px-5">
+          <h2 id="event-participants" className="mb-3 text-base font-semibold">참가자 구성</h2>
+          <dl className="divide-y divide-line">
+            {participants.map(({ label, value, base }) => (
+              <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-2 py-3 first:pt-0 last:pb-0">
+                <dt className="text-sm text-ink-2">{label}</dt>
+                <dd className="num text-sm font-medium">{value}<span className="font-normal text-ink-2"> / {base}</span></dd>
+                <dd aria-hidden="true" className="col-span-2 h-1 overflow-hidden rounded-full bg-line">
+                  <div className="h-full bg-ink-3" style={{ width: `${pct(value, base)}%` }} />
+                </dd>
               </div>
             ))}
-          </div>
-        </Card>
+          </dl>
+        </section>
       </div>
     </>
+  );
+}
+
+function StepRow({ step, closed }: { step: Step; closed: boolean }) {
+  const statuses = [
+    { label: "발송 기록", count: step.sent, color: "bg-brand" },
+    { label: "승인", count: step.approved, color: "bg-brand-100" },
+    { label: "검토", count: step.pending, color: "bg-warn" },
+    { label: "제외", count: step.skipped, color: "bg-ink-3" },
+  ];
+  return (
+    <li className="grid min-w-0 gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="min-w-0">
+        <h4 className="text-sm font-semibold">{step.label}</h4>
+        <p className="mt-0.5 text-xs leading-5 text-ink-2">{step.audience}</p>
+      </div>
+      <div className="min-w-0">
+        <p className="num text-sm font-medium">초안 {step.total}통</p>
+        {step.total === 0 ? (
+          <p className="mt-0.5 text-xs text-ink-2">{closed ? "대상 없음" : "종료 처리 전"}</p>
+        ) : (
+          <>
+            <div aria-hidden="true" className="my-1.5 flex h-1 gap-px overflow-hidden rounded-full bg-line">
+              {statuses.filter(({ count }) => count > 0).map(({ label, count, color }) => (
+                <span key={label} className={clsx("basis-0", color)} style={{ flexGrow: count }} />
+              ))}
+            </div>
+            <dl className="num flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+              {statuses.filter(({ label, count }) => label !== "제외" || count > 0).map(({ label, count }) => (
+                <div key={label} className="flex items-baseline gap-1">
+                  <dt>{label}</dt><dd className="font-medium text-ink">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+      </div>
+    </li>
   );
 }

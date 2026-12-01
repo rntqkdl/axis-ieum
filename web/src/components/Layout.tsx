@@ -104,7 +104,7 @@ export default function Layout() {
           ))}
         </nav>
         <div className="px-5 py-4 border-t border-white/10 text-xs leading-5 text-white/60">
-          2026년 3분기 · 행사 6건<br />가상 데이터 · 발송은 기록만 남김
+          가상 데이터 · 발송 기록만 저장
         </div>
       </aside>
 
@@ -124,7 +124,7 @@ export default function Layout() {
             <label className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
               <span className="sr-only sm:not-sr-only">기준일</span>
               <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value || (meta?.as_of_default ?? asOf))}
-                className="input h-8 w-[124px] px-2 text-xs num sm:w-[132px] sm:px-3" />
+                className="input w-[124px] px-2 text-xs num sm:w-[132px] sm:px-3" />
             </label>
           </div>
         </header>
