@@ -1,6 +1,6 @@
 import { useApi, type Account, type EventRow, type Gap, type Health, type Kpis, type Stage } from "../lib/api";
 import { EventMix, Funnel, Legend, MIX_COLORS, MIX_LABELS } from "../components/charts";
-import { Card, ErrorNote, Loading, Metric, MetricGroup, PageHeader, TargetMetric, pct } from "../components/ui";
+import { Card, ErrorNote, Loading, Metric, MetricGroup, PageHeader, TargetMetric, pct, TableScroll } from "../components/ui";
 
 interface Data { kpis: Kpis; events: EventRow[]; lifecycle: Stage[]; gap: Gap; health: Health; accounts: Account[];
   segments: { sectors: { sector: string; contacts: number; leads: number }[]; stages: { stage: string; contacts: number }[] } }
@@ -58,7 +58,7 @@ export default function Analytics() {
 
       <div className="mb-4 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="업종군별 참석자와 리드" description="온톨로지로 회사명에서 업종을 추론 · 참석자 기준" pad={false}>
-          <div className="max-w-full overflow-x-auto" role="region" aria-label="업종군별 참석자와 리드 표" tabIndex={0}>
+          <TableScroll label="업종군별 참석자와 리드 표">
           <table className="w-full min-w-[23rem]">
             <thead><tr><th scope="col" className="th">업종군</th><th scope="col" className="th w-[40%]">참석자</th><th scope="col" className="th text-right">리드</th><th scope="col" className="th text-right">리드 비율</th></tr></thead>
             <tbody>{data.segments.sectors.map((r) => (
@@ -67,7 +67,7 @@ export default function Analytics() {
                   <td className="td text-right num">{r.leads}</td><td className="td text-right num">{pct(r.leads, r.contacts)}%</td></tr>
             ))}</tbody>
           </table>
-          </div>
+          </TableScroll>
         </Card>
         <Card title="구매 단계 분포" description="사전 질문을 구매 단계(인지 · 검토 · 결정)로 해석 · 참석자 기준">
           <div className="space-y-3">
@@ -85,7 +85,7 @@ export default function Analytics() {
       </div>
 
       <Card title="행사별 성과" description="어느 행사가 관여와 리드를 만들었는지" pad={false} className="mb-4">
-        <div className="max-w-full overflow-x-auto" role="region" aria-label="행사별 성과 표" tabIndex={0}>
+        <TableScroll label="행사별 성과 표">
         <table className="w-full min-w-[52rem]">
           <thead><tr>
             <th scope="col" className="th">행사</th><th scope="col" className="th text-right">참석</th><th scope="col" className="th text-right">설문 응답</th>
@@ -105,19 +105,19 @@ export default function Analytics() {
               <td className="td text-right num">{pct(e.leads, e.attended)}%</td>
             </tr>))}</tbody>
         </table>
-        </div>
+        </TableScroll>
       </Card>
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="리드가 있는 계정" description="같은 회사에서 2명 이상 참석한 계정 중 상위" pad={false}>
-          <div className="max-w-full overflow-x-auto" role="region" aria-label="리드가 있는 계정 표" tabIndex={0}>
+          <TableScroll label="리드가 있는 계정 표">
           <table className="w-full min-w-[25rem]">
             <thead><tr><th scope="col" className="th">계정</th><th scope="col" className="th text-right">연락처</th><th scope="col" className="th text-right">참석</th><th scope="col" className="th text-right">최고 점수</th><th scope="col" className="th text-right">리드</th></tr></thead>
             <tbody>{data.accounts.slice(0, 8).map((a) => (
               <tr key={a.key}><td className="td font-medium">{a.account}</td><td className="td text-right num">{a.contacts}</td>
                 <td className="td text-right num">{a.attendances}</td><td className="td text-right num">{a.max_score}</td><td className="td text-right num">{a.qualified}</td></tr>))}</tbody>
           </table>
-          </div>
+          </TableScroll>
         </Card>
         <Card title="데이터 품질">
           <dl className="divide-y divide-line">

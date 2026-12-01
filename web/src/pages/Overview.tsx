@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, ChevronRight, Clock3, FileCheck2, Inbox, type LucideIcon } from "lucide-react";
 import { useApi, type EventRow, type Overview as OverviewData } from "../lib/api";
 import { Funnel, StackBar } from "../components/charts";
-import { Badge, Card, ErrorNote, LEVEL, Loading, Metric, MetricGroup, PageHeader, TargetMetric, fmtDate, pct, type Tone } from "../components/ui";
+import { Badge, Card, ErrorNote, LEVEL, Loading, Metric, MetricGroup, PageHeader, TargetMetric, fmtDate, pct, type Tone, TableScroll } from "../components/ui";
 
 export const STAGE: Record<EventRow["stage"], { label: string; tone: Tone }> = {
   not_started: { label: "종료 처리 전", tone: "neutral" },
@@ -46,7 +46,7 @@ export default function Overview() {
     ...findings.filter((item) => item.tone === "bad"),
     attention.leads_overdue > 0 && {
       id: "leads-overdue", Icon: Clock3, tone: "bad", title: "연락 기한이 지난 리드",
-      quantity: `${attention.leads_overdue}건`, to: "/leads",
+      quantity: `${attention.leads_overdue}건`, to: "/leads?view=overdue",
     },
     ...attention.events_not_closed.map((eventId): AttentionItem => ({
       id: `event-${eventId}`, Icon: AlertCircle, tone: "bad", title: data.events.find((event) => event.event_id === eventId)?.name ?? eventId,
@@ -56,7 +56,7 @@ export default function Overview() {
   const followUp: (AttentionItem | false)[] = [
     attention.leads_due_soon > 0 && {
       id: "leads-due-soon", Icon: Clock3, tone: "warn", title: "2일 안에 마감되는 리드",
-      quantity: `${attention.leads_due_soon}건`, to: "/leads",
+      quantity: `${attention.leads_due_soon}건`, to: "/leads?view=due-soon",
     },
     ...findings.filter((item) => item.tone !== "bad"),
     attention.answers_unreviewed > 0 && {
@@ -139,7 +139,7 @@ export default function Overview() {
       <Card title="행사별 진행" pad={false}
         className="mb-6 min-w-0 overflow-hidden">
         {data.events.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-2">기준일까지 열린 행사가 없습니다.</p> : (
-          <div className="overflow-x-auto scroll-thin focus-visible:outline-offset-[-2px]" role="region" aria-label="행사별 진행 표" tabIndex={0}>
+          <TableScroll label="행사별 진행 표">
             <table className="w-full">
               <thead><tr>
                 <th scope="col" className="th">행사</th><th scope="col" className="th">상태</th><th scope="col" className="th text-right">첫 연락 일정</th>
@@ -171,7 +171,7 @@ export default function Overview() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
 

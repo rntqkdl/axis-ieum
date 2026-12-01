@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useState, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
 import { ArrowRight, CheckCircle2, Info, Loader2, TriangleAlert, XCircle } from "lucide-react";
 import type { Level } from "../lib/api";
@@ -145,19 +145,48 @@ export function LevelBadge({ level }: { level: Level }) {
   return <Badge tone={LEVEL[level].tone} dot>{LEVEL[level].label}</Badge>;
 }
 
-export function Segmented<T extends string>({ value, onChange, options }: {
+export function Segmented<T extends string>({ value, onChange, options, label, className }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[];
+  label?: string; className?: string;
 }) {
   return (
-    <div className="inline-flex max-w-full flex-wrap gap-0.5 border-b border-line">
+    <div role={label ? "group" : undefined} aria-label={label}
+      className={clsx("inline-flex max-w-full flex-wrap gap-0.5 border-b border-line", className)}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={clsx("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors",
+          className={clsx("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors lg:min-h-10",
             value === o.value ? "border-brand text-brand" : "border-transparent text-ink-3 hover:bg-white hover:text-ink")}>
           {o.label}
           {o.count !== undefined && <span className={clsx("num", value === o.value ? "text-ink-3" : "text-ink-4")}>{o.count}</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function QueuePanel({ title, count, caption, className, headingRef, children }: {
+  title: string; count?: string; caption?: string; className?: string;
+  headingRef?: Ref<HTMLHeadingElement>; children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className={clsx("card min-w-0 overflow-hidden", className)}>
+      <header className="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+        <h2 id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-sm font-semibold">
+          {title}{count && <span className="num ml-1.5 text-xs font-normal text-ink-2">{count}</span>}
+        </h2>
+        {caption && <span className="text-xs text-ink-2">{caption}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function TableScroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="region" aria-label={label} tabIndex={0}
+      className="max-w-full overflow-x-auto scroll-thin focus-visible:outline-offset-[-2px]">
+      {children}
     </div>
   );
 }

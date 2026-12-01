@@ -66,13 +66,18 @@ class QuestionTriageAgent(Agent):
     def validate(self, ctx: dict, output: dict) -> list[str]:
         ids = {q["id"] for q in question_map()}
         problems = []
-        if output.get("question_id") not in ids | {None}:
-            problems.append(f"없는 종류: {output.get('question_id')}")
-        c = output.get("confidence")
-        if not isinstance(c, (int, float)) or not 0 <= c <= 1:
+        question_id = output.get("question_id")
+        if "question_id" not in output or (question_id is not None and (
+            not isinstance(question_id, str) or question_id not in ids
+        )):
+            problems.append("유효한 질문 유형이 아님")
+        confidence = output.get("confidence")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
             problems.append("confidence는 0~1")
         if not isinstance(output.get("needs_sales"), bool):
             problems.append("needs_sales는 true 또는 false")
+        if not isinstance(output.get("reason", ""), str):
+            problems.append("분류 사유는 문자열이어야 함")
         return problems
 
 

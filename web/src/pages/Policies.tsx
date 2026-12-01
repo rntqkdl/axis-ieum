@@ -1,5 +1,5 @@
 import { useApi, type Finding } from "../lib/api";
-import { Badge, Card, ErrorNote, LEVEL, Loading, PageHeader } from "../components/ui";
+import { Badge, Card, ErrorNote, LEVEL, Loading, PageHeader, TableScroll } from "../components/ui";
 
 interface Data {
   approval: Finding[] & { code: string }[];
@@ -27,7 +27,7 @@ export default function Policies() {
       <PageHeader title="정책" description="config/의 YAML 변경은 다음 실행부터 적용됩니다." />
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card title="승인 정책" description="초안에 여러 위험 요인이 있으면 가장 높은 수준을 적용합니다." pad={false} className="xl:col-span-2">
-          <div className="max-w-full overflow-x-auto" role="region" aria-label="승인 정책 표" tabIndex={0}>
+          <TableScroll label="승인 정책 표">
           <table className="w-full min-w-[34rem]">
             <thead><tr><th scope="col" className="th">위험 요인</th><th scope="col" className="th">처리</th><th scope="col" className="th">설명</th></tr></thead>
             <tbody>
@@ -39,7 +39,7 @@ export default function Policies() {
                 <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">기준 검사 통과, 검수된 답변, 본인 신호에 맞춘 개인화, 일반 리드</td></tr>
             </tbody>
           </table>
-          </div>
+          </TableScroll>
         </Card>
 
         <Card title="리드 점수 모델" description="고객 기준 우선순위(P1~P5)가 지켜지도록 정한 가중치입니다. 분기마다 실제 문의 결과로 보정합니다.">

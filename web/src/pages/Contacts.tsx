@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, ChevronRight } from "lucide-react";
 import { useApi, type Account, type PersonBrief } from "../lib/api";
-import { Avatar, Badge, Card, Empty, ErrorNote, Loading, PageHeader, ScoreBar, Segmented, TierBadge, type Tone } from "../components/ui";
+import { Avatar, Badge, Card, Empty, ErrorNote, Loading, PageHeader, ScoreBar, Segmented, TierBadge, type Tone, TableScroll } from "../components/ui";
 import { CommitteeChips, STAGE_TONE as BUY_STAGE_TONE } from "../components/Insight";
 
 export const STAGE_TONE: Record<string, Tone> = { MQL: "brand", 관여: "info", 참석자: "neutral" };
@@ -21,12 +21,12 @@ export default function Contacts() {
   return (
     <>
       <PageHeader title="연락처 · 계정" />
-      <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 [&>div]:max-w-full [&>div]:flex-wrap">
-        <Segmented<Tab> value={tab} onChange={setTab} options={[
+      <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+        <Segmented<Tab> label="연락처와 계정 보기" value={tab} onChange={setTab} options={[
           { value: "contacts", label: "연락처", count: tab === "contacts" ? data?.length : undefined },
           { value: "accounts", label: "복수 참석 계정", count: accounts?.length }]} />
         {tab === "contacts" && <>
-          <Segmented<Seg> value={seg} onChange={setSeg} options={[
+          <Segmented<Seg> label="연락처 상태" value={seg} onChange={setSeg} options={[
             { value: "all", label: "전체" }, { value: "qualified", label: "리드 기준 충족" },
             { value: "repeat", label: "재참석" }, { value: "no_consent", label: "수신 미동의" }]} />
           <input aria-label="연락처 검색" className="input min-h-11 w-full min-w-0 sm:w-64" placeholder="이름, 회사, 이메일" value={q}
@@ -37,7 +37,7 @@ export default function Contacts() {
       {tab === "contacts" ? (
         isLoading ? <Loading /> : error || !data ? <ErrorNote error={error} /> : data.length === 0 ? <div className="card"><Empty title="찾는 연락처가 없습니다" /></div> : (
           <Card pad={false}>
-            <div className="max-w-full overflow-x-auto" role="region" aria-label="연락처 표" tabIndex={0}>
+            <TableScroll label="연락처 표">
             <table className="w-full min-w-[47rem]">
               <thead><tr>
                 <th scope="col" className="th">연락처</th><th scope="col" className="th">우선순위</th><th scope="col" className="th">단계</th><th scope="col" className="th">리드 점수</th>
@@ -60,7 +60,7 @@ export default function Contacts() {
                 ))}
               </tbody>
             </table>
-            </div>
+            </TableScroll>
             {data.length > 200 && <div className="px-4 py-3 text-2xs text-ink-3 border-t border-line">점수순 상위 200명을 표시합니다. 검색으로 좁히세요.</div>}
           </Card>
         )
@@ -77,7 +77,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
   }), [accounts]);
   return (
     <Card title={`복수 참석 계정 ${accounts.length}곳`} description={`연락처 ${summary.contacts}명 · 리드가 있는 계정 ${summary.withLead}곳`} pad={false}>
-      <div className="max-w-full overflow-x-auto" role="region" aria-label="복수 참석 계정 표" tabIndex={0}>
+      <TableScroll label="복수 참석 계정 표">
       <table className="w-full min-w-[50rem]">
         <thead><tr>
           <th scope="col" className="th">계정</th><th scope="col" className="th">업종</th><th scope="col" className="th">구매 위원회</th><th scope="col" className="th">구매 단계</th>
@@ -119,7 +119,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
           ))}
         </tbody>
       </table>
-      </div>
+      </TableScroll>
     </Card>
   );
 }

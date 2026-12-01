@@ -55,4 +55,6 @@ jobs:
           tests/unit/test_supabase.py
           tests/unit/test_agents.py::test_signature_is_required_only_when_secret_is_set
           tests/unit/test_agents.py::test_idempotency_and_audit
+          tests/unit/test_agents.py::test_note_llm_rejects_non_text_evidence
+          tests/unit/test_agents.py::test_question_llm_rejects_malformed_result
           tests/unit/test_domain.py::test_policy_levels

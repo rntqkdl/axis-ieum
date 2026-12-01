@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import { ArrowLeft, CheckCircle2, ChevronRight } from "lucide-react";
 import { InsightPanel } from "../components/Insight";
-import { Empty, ErrorNote, Loading, PageHeader, fmtDate, useToast } from "../components/ui";
+import { Empty, ErrorNote, Loading, PageHeader, QueuePanel, Segmented, fmtDate, useToast } from "../components/ui";
 import { useAction, useApi, useAsOf, type Lead } from "../lib/api";
 
 const SLA: Record<Lead["sla"], { label: (days: number) => string; color: string }> = {
@@ -17,6 +17,7 @@ const SLA: Record<Lead["sla"], { label: (days: number) => string; color: string 
 const VIEWS = [
   { value: "open", label: "미연락" },
   { value: "overdue", label: "기한 지남" },
+  { value: "due-soon", label: "2일 이내 마감" },
   { value: "closed", label: "연락 완료" },
   { value: "all", label: "전체" },
 ] as const;
@@ -27,6 +28,12 @@ const PRIORITIES = [
 
 type View = (typeof VIEWS)[number]["value"];
 
+interface LeadSelection {
+  email: string;
+  view: View;
+  detail: boolean;
+}
+
 function DeadlineStatus({ lead }: { lead: Lead }) {
   const { color, label } = SLA[lead.sla];
   return <span className={clsx("num whitespace-nowrap text-xs font-semibold", lead.simulated ? "text-ink-2" : color)}>
@@ -36,9 +43,10 @@ function DeadlineStatus({ lead }: { lead: Lead }) {
 
 export default function Leads() {
   const { data, error, isLoading } = useApi<Lead[]>("/api/leads");
-  const [view, setView] = useState<View>("open");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedView = searchParams.get("view");
+  const view = VIEWS.find((option) => option.value === requestedView)?.value ?? "open";
+  const [selected, setSelected] = useState<LeadSelection | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
   const queueHeading = useRef<HTMLHeadingElement>(null);
@@ -46,17 +54,19 @@ export default function Leads() {
 
   const views = useMemo(() => {
     const all = data ?? [];
+    const open = all.filter((lead) => lead.status === "open");
     return {
       all,
-      open: all.filter((lead) => lead.status === "open"),
-      overdue: all.filter((lead) => lead.sla === "overdue"),
+      open,
+      overdue: open.filter((lead) => lead.days_left < 0),
+      "due-soon": open.filter((lead) => lead.days_left >= 0 && lead.days_left <= 2),
       closed: all.filter((lead) => lead.status !== "open"),
     };
   }, [data]);
   const list = views[view];
-  const selection = list.find((lead) => lead.email === selected);
+  const selection = selected?.view === view ? list.find((lead) => lead.email === selected.email) : undefined;
   const current = selection ?? list[0];
-  const showMobileDetail = mobileDetail && selection !== undefined;
+  const showMobileDetail = Boolean(selected?.detail && selection);
 
   useEffect(() => {
     const destination = focusDestination.current;
@@ -65,7 +75,7 @@ export default function Leads() {
       : destination === "row" ? selectedRow.current
         : destination === "queue" ? queueHeading.current : null;
     if (target?.getClientRects().length) target.focus();
-  }, [mobileDetail, current?.email]);
+  }, [selected, current?.email]);
 
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
@@ -88,30 +98,28 @@ export default function Leads() {
   for (const lead of data) priorityCounts.set(lead.priority, (priorityCounts.get(lead.priority) ?? 0) + 1);
 
   const selectView = (next: View) => {
-    setView(next);
+    if (next === view) return;
     setSelected(null);
-    setMobileDetail(false);
+    setSearchParams(next === "open" ? {} : { view: next });
   };
 
   const openLead = (email: string) => {
-    if (!mobileDetail) focusDestination.current = "detail";
-    setSelected(email);
-    setMobileDetail(true);
+    if (!showMobileDetail) focusDestination.current = "detail";
+    setSelected({ email, view, detail: true });
   };
 
   const returnToQueue = () => {
     focusDestination.current = "row";
-    setMobileDetail(false);
+    setSelected((item) => item && { ...item, detail: false });
   };
 
   const onContacted = () => {
-    if (view !== "open" && view !== "overdue") return;
-    if (!mobileDetail) {
+    if (view === "all" || view === "closed") return;
+    if (!selected?.detail) {
       queueHeading.current?.focus({ preventScroll: true });
       return;
     }
     focusDestination.current = "queue";
-    setMobileDetail(false);
     setSelected(null);
   };
 
@@ -132,25 +140,15 @@ export default function Leads() {
             </div>
           ))}
         </dl>
-        <div role="group" aria-label="리드 상태" className="mb-4 flex flex-wrap items-center gap-x-4 border-b border-line">
-          {VIEWS.map(({ value, label }) => (
-            <button key={value} type="button" aria-pressed={view === value} onClick={() => selectView(value)}
-              className={clsx("flex min-h-11 items-center gap-1.5 border-b-2 px-0.5 text-xs font-medium transition-colors",
-                view === value ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-ink")}>
-              {label}<span className="num">{views[value].length}</span>
-            </button>
-          ))}
+        <div className="mb-4">
+          <Segmented<View> label="리드 상태" className="w-full" value={view} onChange={selectView}
+            options={VIEWS.map((option) => ({ ...option, count: views[option.value].length }))} />
         </div>
       </div>
 
       <div className={clsx("grid items-start gap-4", current && "xl:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)]")}>
-        <section aria-labelledby="lead-queue-heading" className={clsx("min-w-0 rounded-md border border-line bg-white", showMobileDetail && "hidden xl:block")}>
-          <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
-            <h2 id="lead-queue-heading" ref={queueHeading} tabIndex={-1} className="text-sm font-semibold">
-              리드 목록
-            </h2>
-            <span className="text-xs text-ink-2">우선순위 · 연락 기한 순</span>
-          </header>
+        <QueuePanel title="리드 목록" count={`${list.length}명`} caption="우선순위 · 연락 기한 순"
+          headingRef={queueHeading} className={clsx(showMobileDetail && "hidden xl:block")}>
           <details className="border-b border-line px-4">
             <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-ink xl:min-h-0 xl:py-2.5">우선순위와 전달 기준</summary>
             <p className="mb-3 text-xs leading-5 text-ink-2">연락 요청과 영업 질문은 바로 전달합니다. 나머지는 MQL 55점 이상일 때 전달합니다. 연락 기한은 처음 전달한 날부터 7일입니다.</p>
@@ -167,7 +165,7 @@ export default function Leads() {
               })}
             </dl>
           </details>
-          {list.length === 0 ? <Empty title="해당하는 리드가 없습니다" /> : (
+          {list.length === 0 ? <Empty title={view === "due-soon" ? "2일 이내 마감되는 리드가 없습니다" : "해당하는 리드가 없습니다"} /> : (
             <ul className="divide-y divide-line/80 scroll-thin xl:max-h-[max(26rem,calc(100dvh-19rem))] xl:overflow-y-auto">
               {list.map((lead) => {
                 const active = current?.email === lead.email;
@@ -202,7 +200,7 @@ export default function Leads() {
               })}
             </ul>
           )}
-        </section>
+        </QueuePanel>
         {current && (
           <div className={clsx("min-w-0", !showMobileDetail && "hidden xl:block")}>
             <button type="button" ref={backButton} onClick={returnToQueue}
@@ -223,6 +221,10 @@ function LeadPanel({ lead, onContacted }: { lead: Lead; onContacted: () => void 
   const toast = useToast();
   const { asOf } = useAsOf();
   const c = lead.card;
+  const salesQuestion = c.questions.find((question) => question.event === lead.event && question.needs_sales);
+  const followUp = !salesQuestion ? c.staff_notes?.find((entry) => entry.follow_up && entry.note.trim()) : undefined;
+  const contactContext = salesQuestion ? { label: "영업이 답해야 할 질문", text: salesQuestion.question }
+    : followUp && { label: `후속 연락 약속 · ${fmtDate(followUp.date)}`, text: followUp.note };
 
   return (
     <section aria-labelledby="lead-detail-heading" className="min-w-0 divide-y divide-line rounded-md border border-line bg-white">
@@ -258,6 +260,12 @@ function LeadPanel({ lead, onContacted }: { lead: Lead; onContacted: () => void 
       </header>
 
       <div className="px-4 py-4 sm:px-5">
+        {lead.status === "open" && contactContext && (
+          <div className="mb-3 border-l-2 border-line-strong pl-3 text-sm leading-5">
+            <p className="text-xs font-medium text-ink-2">{contactContext.label}</p>
+            <p className="mt-0.5 whitespace-pre-wrap break-words">{contactContext.text}</p>
+          </div>
+        )}
         {lead.status === "open" ? (
           <form onSubmit={(event) => {
             event.preventDefault();

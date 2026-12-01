@@ -7,11 +7,12 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 CHROME = os.environ.get("CHROME_PATH", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -37,29 +38,69 @@ def main() -> int:
             page.goto(f"{base}{path}"); page.wait_for_timeout(900)
         checks.append(("모든 화면 열림", not errors))
 
-        # 2: 검토함 단축키 승인
-        page.goto(f"{base}/review"); page.wait_for_timeout(1200)
+        # 2: 검토함에서 포커스가 있는 위치에만 승인 단축키 적용
+        page.goto(f"{base}/review?level=auto")
+        group = page.get_by_role("group", name="검토 단계")
+        expect(group.get_by_role("button", name=re.compile(r"^자동 승인"))).to_have_attribute("aria-pressed", "true")
+        row = page.locator("[data-review-message]").first
+        expect(row).to_be_visible()
         before = len(api(base, "/api/messages"))
-        page.keyboard.press("a"); page.wait_for_timeout(1200)
+        page.get_by_role("textbox", name="연락처 검색").press("a")
+        checks.append(("검토 밖에서 승인 단축키 비활성", len(api(base, "/api/messages")) == before))
+        page.get_by_role("button", name="승인", exact=True).wait_for()
+        row.press("a")
+        expect(page.get_by_text("승인했습니다", exact=True)).to_be_visible()
         checks.append(("검토함 A 키 승인", len(api(base, "/api/messages")) == before - 1))
 
-        # 4: 초대 추천 → 요청 초안
-        page.goto(f"{base}/onsite"); page.wait_for_timeout(1200)
+        # 3: 다른 초안을 열고 돌아와도 편집값이 남는지 확인
+        page.goto(f"{base}/review?level=auto")
+        rows = page.locator("[data-review-message]")
+        expect(rows.nth(1)).to_be_visible()
+        first_id = rows.first.get_attribute("data-review-message")
+        page.get_by_role("button", name="수정", exact=True).click()
+        subject = page.get_by_role("textbox", name="메일 제목")
+        subject.fill("브라우저 검증용 초안")
+        rows.nth(1).click()
+        page.locator(f'[data-review-message="{first_id}"]').click()
+        expect(subject).to_have_value("브라우저 검증용 초안")
+        checks.append(("다른 초안으로 이동 후 편집 복구", True))
+
+        # 4: 모바일 리드 필터와 목록 복귀
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(f"{base}/leads?view=overdue")
+        view = page.get_by_role("group", name="리드 상태")
+        expect(view.get_by_role("button", name=re.compile(r"^기한 지남"))).to_have_attribute("aria-pressed", "true")
+        queue_row = page.get_by_role("region", name=re.compile(r"^리드 목록")).get_by_role("list").get_by_role("button").first
+        queue_row.click()
+        back = page.get_by_role("button", name="리드 목록으로")
+        expect(back).to_be_focused()
+        back.click()
+        expect(queue_row).to_be_focused()
+        expect(page).to_have_url(re.compile(r"/leads\?view=overdue$"))
+        checks.append(("390px 리드 필터와 목록 복귀", True))
+
+        # 5: 초대 추천 → 요청 초안
+        page.set_viewport_size({"width": 1512, "height": 1000})
+        page.goto(f"{base}/onsite?event=E07"); page.wait_for_timeout(1200)
         page.get_by_text("초대 추천", exact=True).click(); page.wait_for_timeout(1200)
         page.get_by_role("button", name="요청 초안 만들기").click(); page.wait_for_timeout(1500)
         checks.append(("초대 요청 초안 생성", any(m["kind"] == "colleague_invite" for m in api(base, "/api/messages?event=E07"))))
 
-        # 5: 기준일 이동 → 체크인 → 메모(후속 연락 약속) → 리드
+        # 6: 기준일 이동 → 체크인 → 메모 → 리드 → 행사 복귀
         page.get_by_text("참가자 · 현장 메모", exact=True).click(); page.wait_for_timeout(600)
         page.get_by_role("button", name="기준일을 행사일로").click(); page.wait_for_timeout(800)
         code = next(a["code"] for a in api(base, "/api/onsite/E07?as_of=2026-10-22")["attendees"] if not a["checked_in_at"])
-        page.get_by_role("button", name="체크인 화면").click(); page.wait_for_timeout(1000)
+        page.get_by_role("link", name="체크인 화면").click(); page.wait_for_timeout(1000)
         page.fill("input[placeholder='입장 코드 6자리']", code); page.get_by_role("button", name="확인").click(); page.wait_for_timeout(1200)
         checks.append(("입구 체크인", page.locator("text=입장 확인").count() == 1))
         page.fill("textarea", "e2e: 견적 요청"); page.get_by_text("후속 연락을 약속했습니다").click()
         page.get_by_role("button", name="메모 저장").click(); page.wait_for_timeout(1200)
+        expect(page.get_by_text("메모에서 감지한 요청", exact=False)).to_be_visible()
         leads = api(base, "/api/leads?as_of=2026-10-22")
         checks.append(("현장 약속 → P1 리드", any(l["priority"] == 1 and "현장에서 후속 연락 약속" in l["reasons"] for l in leads)))
+        page.get_by_role("link", name="현장 운영", exact=True).click()
+        expect(page).to_have_url(re.compile(r"/onsite\?event=E07$"))
+        checks.append(("체크인에서 선택한 행사로 복귀", True))
         checks.append(("브라우저 오류 없음", not errors))
         browser.close()
 

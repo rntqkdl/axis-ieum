@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { CalendarClock, QrCode, RefreshCw, StickyNote } from "lucide-react";
 import { useAction, useApi, useAsOf } from "../lib/api";
-import { Avatar, Badge, Card, Empty, ErrorNote, Loading, Metric, PageHeader, ScoreBar, Segmented, fmtDate, useToast } from "../components/ui";
+import { Avatar, Badge, Card, Empty, ErrorNote, Loading, Metric, PageHeader, ScoreBar, Segmented, TableScroll, fmtDate, useToast } from "../components/ui";
+import { DetectedRequest, type DetectedRequestKind } from "../components/DetectedRequest";
 import Invites from "../components/Invites";
 
 interface EventSummary { id: string; name: string; date: string; type: string; demo: boolean; registered: number; checked_in: number; notes: number; follow_ups: number;
@@ -10,21 +11,31 @@ interface EventSummary { id: string; name: string; date: string; type: string; d
 interface Detail {
   attendees: { token: string; code: string; name: string; company: string; title: string | null; role_label: string; email: string;
     checked_in_at: string | null; notes: number; prior_events: string[]; score: number }[];
-  notes: { id: number; name: string; email: string; staff: string; note: string; follow_up: boolean; created_at: string }[];
+  notes: { id: number; name: string; staff: string; note: string; follow_up: boolean; created_at: string;
+    request?: DetectedRequestKind | null; evidence?: string | null }[];
 }
 
 export default function Onsite() {
   const { data: events, error, isLoading } = useApi<EventSummary[]>("/api/onsite", false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
   if (isLoading) return <Loading />;
   if (error || !events) return <ErrorNote error={error} />;
-  const current = events.find((e) => e.id === selected) ?? events[0];
+  const eventId = params.get("event");
+  const current = events.find((event) => event.id === eventId) ?? events[0];
+
+  function selectEvent(id: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("event", id);
+      return next;
+    });
+  }
 
   return (
     <>
       <PageHeader title="현장 운영" />
       {!current ? <div className="card"><Empty title="신청을 받는 행사가 없습니다" icon={<CalendarClock size={18} />} /></div>
-        : <EventPanel key={current.id} event={current} others={events} onSelect={setSelected} />}
+        : <EventPanel key={current.id} event={current} others={events} onSelect={selectEvent} />}
     </>
   );
 }
@@ -32,7 +43,6 @@ export default function Onsite() {
 function EventPanel({ event, others, onSelect }: { event: EventSummary; others: EventSummary[]; onSelect: (id: string) => void }) {
   const { data, error } = useApi<Detail>(`/api/onsite/${event.id}`);
   const { asOf, setAsOf } = useAsOf();
-  const nav = useNavigate();
   const toast = useToast();
   const act = useAction();
   const [tab, setTab] = useState<"attendees" | "invites">("attendees");
@@ -53,7 +63,9 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
           )}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <button className="btn-primary min-h-11 grow gap-2 px-4 sm:grow-0" onClick={() => nav(`/checkin/${event.id}`)}><QrCode size={16} aria-hidden="true" />체크인 화면</button>
+          <Link className="btn-primary min-h-11 grow gap-2 px-4 sm:grow-0" to={`/checkin/${encodeURIComponent(event.id)}`}>
+            <QrCode size={16} aria-hidden="true" />체크인 화면
+          </Link>
           {asOf !== event.date && (
             <button className="btn-ghost min-h-11 grow gap-2 text-xs sm:grow-0" onClick={() => { setAsOf(event.date); toast(`기준일을 행사일(${fmtDate(event.date)})로 맞췄습니다`); }}>
               <CalendarClock size={16} aria-hidden="true" />기준일을 행사일로
@@ -88,31 +100,33 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
         <Metric contained={false} label="후속 연락 약속" value={event.follow_ups} unit="건" hint="영업 담당에게 바로 전달됨" />
       </div>
 
-      <div className="mb-4 [&_button]:min-h-11"><Segmented<"attendees" | "invites"> value={tab} onChange={setTab} options={[
-        { value: "attendees", label: "참가자 · 현장 메모" }, { value: "invites", label: "초대 추천" }]} /></div>
+      <Segmented<"attendees" | "invites"> className="mb-4" label="현장 운영 보기" value={tab} onChange={setTab} options={[
+        { value: "attendees", label: "참가자 · 현장 메모" }, { value: "invites", label: "초대 추천" }]} />
 
       {tab === "invites" ? <Invites eventId={event.id} /> : (
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
         <Card title="참가자" description="신청 순" pad={false} className="overflow-hidden">
           {error ? <ErrorNote error={error} /> : !data ? <Loading /> : data.attendees.length === 0 ? <Empty title="아직 신청자가 없습니다">신청 링크를 행사 안내에 넣어 주세요.</Empty> : (
-            <div className="overflow-x-auto" role="region" aria-label="행사 참가자 표" tabIndex={0}>
+            <TableScroll label="행사 참가자 표">
             <table className="w-full">
-              <thead><tr><th className="th">참가자</th><th className="th">직무</th><th className="th">리드 점수</th><th className="th">입장</th><th className="th text-right">메모</th></tr></thead>
+              <thead><tr><th scope="col" className="th">참가자</th><th scope="col" className="th">직무</th><th scope="col" className="th">리드 점수</th><th scope="col" className="th">입장</th><th scope="col" className="th text-right">메모</th></tr></thead>
               <tbody>{data.attendees.map((a) => (
-                <tr key={a.token} className="row-hover" onClick={() => nav(`/contacts/${encodeURIComponent(a.email)}`)}>
+                <tr key={a.token} className="transition-colors hover:bg-canvas focus-within:bg-canvas">
                   <td className="td"><div className="flex items-center gap-2.5"><Avatar name={a.name} size={28} />
-                    <div><div className="font-medium flex items-center gap-1.5">{a.name}{a.prior_events.length > 0
+                    <div><div className="font-medium flex items-center gap-1.5">
+                      <Link to={`/contacts/${encodeURIComponent(a.email)}`} className="underline-offset-4 hover:text-brand hover:underline focus-visible:underline">{a.name}</Link>
+                      {a.prior_events.length > 0
                       ? <span title={`이전에 참석한 행사: ${a.prior_events.join(", ")}`}><Badge>이전 참석 {a.prior_events.length}회</Badge></span>
                       : <Badge>첫 참석</Badge>}</div>
                       <div className="text-2xs text-ink-3">{a.company}{a.title ? ` · ${a.title}` : ""}</div></div></div></td>
                   <td className="td text-xs text-ink-2">{a.role_label}</td>
                   <td className="td"><ScoreBar score={a.score} compact /></td>
                   <td className="td">{a.checked_in_at ? <span className="text-xs text-good num">{a.checked_in_at.slice(11, 16)} 입장</span>
-                    : <a href={`/ticket/${a.token}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex min-h-11 items-center text-xs text-ink-2 num hover:text-brand">코드 {a.code} · QR</a>}</td>
+                    : <a href={`/ticket/${a.token}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-xs text-ink-2 num underline-offset-4 hover:text-brand hover:underline">코드 {a.code} · QR</a>}</td>
                   <td className="td text-right num text-xs">{a.notes || <span className="text-ink-4">-</span>}</td>
                 </tr>))}</tbody>
             </table>
-            </div>
+            </TableScroll>
           )}
         </Card>
         <Card title="현장 메모" description="최근 것부터">
@@ -122,7 +136,8 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
                 <li key={n.id} className="text-sm">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><StickyNote size={12} className="text-ink-2" aria-hidden="true" /><span className="font-medium">{n.name}</span>
                     {n.follow_up && <Badge tone="dark">후속 연락 약속</Badge>}<span className="ml-auto text-2xs text-ink-2 num">{n.staff} · {fmtDate(n.created_at)}</span></div>
-                  <div className="text-xs text-ink-2 mt-1 leading-5">{n.note}</div>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-ink-2">{n.note}</p>
+                  <DetectedRequest kind={n.request} evidence={n.evidence?.trim() === n.note.trim() ? null : n.evidence} />
                 </li>
               ))}
             </ul>

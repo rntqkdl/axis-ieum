@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
 import { useAction, useApi, type Gap } from "../lib/api";
 import { Legend, ShareCompare } from "../components/charts";
-import { Callout, Card, ErrorNote, Loading, PageHeader, Segmented, fmtDate, useToast } from "../components/ui";
+import { Callout, Card, ErrorNote, Loading, PageHeader, Segmented, fmtDate, useToast, TableScroll } from "../components/ui";
 
 interface Answer { id: string; question: string; topic: string; answer: string; asked: number; used: number; reviewed: boolean;
   needs_sales: boolean; sales_reason: string | null;
@@ -21,14 +21,14 @@ export default function Content() {
   return (
     <>
       <PageHeader title="콘텐츠" />
-      <div className="mb-4 [&>div]:max-w-full [&>div]:flex-wrap"><Segmented<Tab> value={tab} onChange={setTab} options={[
+      <Segmented<Tab> className="mb-4" label="콘텐츠 보기" value={tab} onChange={setTab} options={[
         { value: "answers", label: "답변 라이브러리", count: data.answers.length },
-        { value: "gap", label: "수요와 공급" }, { value: "articles", label: "발행 글", count: data.articles.length }]} /></div>
+        { value: "gap", label: "수요와 공급" }, { value: "articles", label: "발행 글", count: data.articles.length }]} />
       {tab === "answers" && <Answers answers={data.answers} reviewed={reviewed} />}
       {tab === "gap" && <GapView gap={data.gap} />}
       {tab === "articles" && (
         <Card pad={false}>
-          <div className="max-w-full overflow-x-auto" role="region" aria-label="발행 글 표" tabIndex={0}>
+          <TableScroll label="발행 글 표">
           <table className="w-full min-w-[39rem]">
             <thead><tr><th scope="col" className="th">발행일</th><th scope="col" className="th">제목</th><th scope="col" className="th">주제</th><th scope="col" className="th">대상 독자</th><th scope="col" className="th">채널</th></tr></thead>
             <tbody>{data.articles.map((a) => (
@@ -40,7 +40,7 @@ export default function Content() {
                 <td className="td text-sm text-ink-2">{a.channel}</td>
               </tr>))}</tbody>
           </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
     </>
@@ -96,7 +96,7 @@ function GapView({ gap }: { gap: Gap }) {
         </Callout></div>}
       </Card>
       <Card title="주제별 수요" description="사전 질문 + 설문 관심 주제 응답 수, 그리고 발행 글 수" pad={false}>
-        <div className="max-w-full overflow-x-auto" role="region" aria-label="주제별 수요 표" tabIndex={0}>
+        <TableScroll label="주제별 수요 표">
         <table className="w-full min-w-[23rem]">
           <thead><tr><th scope="col" className="th">주제</th><th scope="col" className="th w-[45%]">수요</th><th scope="col" className="th text-right">글</th></tr></thead>
           <tbody>{gap.topics.map((t) => (
@@ -114,7 +114,7 @@ function GapView({ gap }: { gap: Gap }) {
               <td className="td text-right num">{t.articles}</td>
             </tr>))}</tbody>
         </table>
-        </div>
+        </TableScroll>
         <div className="border-t border-line px-4 py-3 text-sm leading-6 text-ink-2 sm:px-5">진한 막대는 사전 질문, 연한 막대는 설문 관심 주제입니다. 공급 격차는 대상 독자별 비교에서 더 뚜렷합니다.</div>
       </Card>
     </div>
