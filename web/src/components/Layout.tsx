@@ -34,7 +34,10 @@ export default function Layout() {
   const { asOf, setAsOf } = useAsOf();
   const [q, setQ] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const nav = useNavigate();
@@ -45,6 +48,10 @@ export default function Layout() {
     (activeLink ?? sidebar.current?.querySelector<HTMLAnchorElement>("a"))?.focus();
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
+
   function closeMenu() {
     setMenuOpen(false);
     menuButton.current?.focus();
@@ -53,7 +60,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex">
       {menuOpen && <button type="button" tabIndex={-1} aria-label="메뉴 닫기" onClick={closeMenu}
-        className="fixed inset-0 z-20 bg-black/35 lg:hidden" />}
+        className="fixed inset-0 z-20 bg-black/35 xl:hidden" />}
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:bg-white focus:p-2">
         본문으로 이동
       </a>
@@ -68,7 +75,7 @@ export default function Layout() {
           if (e.shiftKey && e.target === first) { e.preventDefault(); last?.focus(); }
           if (!e.shiftKey && e.target === last) { e.preventDefault(); first?.focus(); }
         }}
-        className={clsx("fixed inset-y-0 left-0 z-30 w-56 max-w-[85vw] shrink-0 flex-col border-r border-line bg-canvas lg:flex",
+        className={clsx("fixed inset-y-0 left-0 z-30 w-56 max-w-[85vw] shrink-0 flex-col border-r border-line bg-canvas xl:flex",
           menuOpen ? "flex" : "hidden")}>
         <div className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand" aria-hidden="true">
@@ -78,7 +85,7 @@ export default function Layout() {
             <div className="text-base font-semibold">이음러닝</div>
             <div className="text-xs text-ink-3">행사 운영</div>
           </div>
-          <div className="ml-auto lg:hidden"><Button type="button" appearance="subtle" onClick={closeMenu}
+          <div className="ml-auto xl:hidden"><Button type="button" appearance="subtle" onClick={closeMenu}
             aria-label="메뉴 닫기" icon={<X size={17} aria-hidden="true" />} /></div>
         </div>
         <nav aria-label="주 메뉴" className="scroll-thin flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
@@ -94,7 +101,7 @@ export default function Layout() {
                       setMenuOpen(false);
                       mainContent.current?.focus();
                     }}
-                      className={({ isActive }) => clsx("flex h-11 items-center gap-2.5 rounded-md border-l-2 px-2.5 text-sm transition-colors lg:h-9",
+                      className={({ isActive }) => clsx("flex min-h-11 items-center gap-2.5 rounded-md border-l-2 px-2.5 text-sm transition-colors xl:min-h-10",
                         isActive ? "border-l-brand bg-brand-50 font-semibold text-info" : "border-l-transparent text-ink-2 hover:bg-subtle hover:text-ink")}>
                       <span className="shrink-0" aria-hidden="true">{it.icon}</span>
                       <span className="min-w-0 flex-1">{it.label}</span>
@@ -109,31 +116,47 @@ export default function Layout() {
         <div className="border-t border-line px-4 py-3 text-xs text-ink-3">데모 · 발송 기록만 저장</div>
       </aside>
 
-      <div className="min-w-0 flex-1 lg:ml-56">
+      <div className="min-w-0 flex-1 xl:ml-56">
         <header className="sticky top-0 z-10 border-b border-line bg-white">
-          <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
-            <div className="shrink-0 lg:hidden">
-              <Button ref={menuButton} type="button" appearance="subtle" aria-label="메뉴 열기" aria-expanded={menuOpen}
-                aria-controls="site-sidebar" onClick={() => setMenuOpen(true)} icon={<Menu size={18} aria-hidden="true" />} />
-            </div>
-            <form role="search" aria-label="연락처 찾기" className="flex w-full min-w-0 max-w-sm flex-1 gap-2" onSubmit={(e) => {
+          <div className="workspace-width flex min-h-14 flex-wrap items-center sm:min-h-16 sm:gap-x-3">
+            <Button ref={menuButton} type="button" appearance="subtle" aria-label="메뉴 열기" aria-expanded={menuOpen}
+              aria-controls="site-sidebar" className="!min-h-11 !min-w-11 shrink-0 xl:!hidden" onClick={() => {
+                setSearchOpen(false);
+                setMenuOpen(true);
+              }} icon={<Menu size={20} aria-hidden="true" />} />
+            <NavLink to="/" end aria-label="이음러닝 개요" onClick={() => setSearchOpen(false)}
+              className="min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.025em] sm:hidden">이음러닝</NavLink>
+            <Button ref={searchButton} type="button" appearance="subtle" aria-label={searchOpen ? "연락처 검색 닫기" : "연락처 검색 열기"}
+              aria-expanded={searchOpen} aria-controls="workspace-search" onClick={() => setSearchOpen((open) => !open)}
+              className="!min-h-11 !min-w-11 shrink-0 sm:!hidden" icon={searchOpen ? <X size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />} />
+            <form id="workspace-search" role="search" aria-label="연락처 찾기"
+              className={clsx("order-last min-w-0 basis-full items-center gap-2 border-t border-line py-2 sm:order-none sm:flex sm:max-w-md sm:flex-1 sm:border-0 sm:py-0",
+                searchOpen ? "flex" : "hidden")}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || !searchOpen) return;
+                setSearchOpen(false);
+                searchButton.current?.focus();
+              }} onSubmit={(e) => {
               e.preventDefault();
               const query = q.trim();
               nav(query ? `/contacts?${new URLSearchParams({ q: query })}` : "/contacts");
+              if (searchOpen) {
+                setSearchOpen(false);
+                mainContent.current?.focus();
+              }
             }}>
-              <Input aria-label="연락처 검색" value={q} onChange={(_, data) => setQ(data.value)} placeholder="이름이나 회사"
+              <Input ref={searchInput} aria-label="연락처 검색" value={q} onChange={(_, data) => setQ(data.value)} placeholder="이름이나 회사"
                 contentBefore={<Search size={16} aria-hidden="true" />} className="w-full" style={{ minWidth: 0 }} />
-              <div className="hidden shrink-0 sm:block"><Button type="submit" appearance="subtle">검색</Button></div>
+              <Button type="submit" appearance="subtle" className="shrink-0">검색</Button>
             </form>
-            <div className="hidden flex-1 sm:block" />
-            <div className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
+            <div className="ml-auto flex h-14 shrink-0 items-center gap-2 text-xs text-ink-3 sm:h-16">
               <label htmlFor="workspace-date" className="sr-only sm:not-sr-only">기준일</label>
               <Input id="workspace-date" type="date" value={asOf} onChange={(_, data) => setAsOf(data.value || (meta?.as_of_default ?? asOf))}
-                className="num" style={{ width: "8rem", minWidth: 0 }} />
+                input={{ className: "!text-xs sm:!text-sm" }} className="num w-[7.5rem] sm:w-32" style={{ minWidth: 0 }} />
             </div>
           </div>
         </header>
-        <main id="workspace-content" ref={mainContent} tabIndex={-1} className="mx-auto max-w-[1500px] px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8">
+        <main id="workspace-content" ref={mainContent} tabIndex={-1} className="workspace-width py-6 focus:outline-none sm:py-8 xl:py-10">
           <Suspense fallback={<Loading label="화면을 여는 중" />}><Outlet /></Suspense>
         </main>
       </div>

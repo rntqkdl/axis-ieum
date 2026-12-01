@@ -43,19 +43,19 @@ export default function Contacts() {
   return (
     <>
       <PageHeader title="연락처 · 계정" />
-      <Segmented<Tab> className="mb-4" label="연락처와 계정 보기" value={tab}
+      <Segmented<Tab> className="mb-5" label="연락처와 계정 보기" value={tab}
         onChange={(value) => updateParam("view", value === "accounts" ? value : "")}
         options={[{ value: "contacts", label: "연락처" }, { value: "accounts", label: "복수 참석 계정", count: accounts?.length }]} />
 
       {tab === "contacts" ? (
         <Card pad={false}>
-          <div className="flex min-w-0 flex-col gap-3 border-b border-line px-4 pt-4 sm:px-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold">
+          <div className="flex min-w-0 flex-col gap-3 border-b border-line px-4 pb-3 pt-4 sm:px-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="text-base font-semibold tracking-tight">
                 {q.trim() ? "검색 결과" : "연락처"}
                 <span aria-live="polite" className="num ml-2 text-sm font-normal text-ink-2">{data && !error ? `${data.length}명` : ""}</span>
               </h2>
-              <Input className="w-full min-w-0 sm:w-64" aria-label="연락처 검색" contentBefore={<Search size={16} aria-hidden="true" />}
+              <Input className="min-h-11 w-full min-w-0 sm:w-72" aria-label="연락처 검색" contentBefore={<Search size={16} aria-hidden="true" />}
                 placeholder="이름, 회사, 이메일" value={q} onChange={(_, item) => updateParam("q", item.value, true)} />
             </div>
             <Segmented<Seg> label="연락처 상태" value={seg}
@@ -72,11 +72,34 @@ export default function Contacts() {
 
 function ContactList({ contacts, directory }: { contacts: PersonBrief[]; directory: string }) {
   if (contacts.length === 0) return <Empty title="찾는 연락처가 없습니다" />;
+  const visible = contacts.slice(0, 200);
 
   return (
     <>
-      <TableScroll label="연락처 표">
-        <table className="w-full min-w-[44rem]">
+      <ul aria-label="연락처 목록" className="divide-y divide-line min-[1200px]:hidden">
+        {visible.map((person) => (
+          <li key={person.email} className="px-4 pb-4 sm:px-5">
+            <ContactLink person={person} directory={directory} />
+            <div className="ml-11 flex flex-wrap items-center gap-x-3 gap-y-2">
+              {person.tier ? <TierBadge tier={person.tier} label={person.tier_label} /> : null}
+              <ContactStage person={person} />
+              <span className="num text-xs text-ink-2">리드 점수 {person.score}</span>
+            </div>
+            <p className="ml-11 mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-5 text-ink-2">
+              <span className="num">참석 {person.attended}회</span>
+              <span>{person.consent ? "수신 동의" : "수신 미동의"}</span>
+            </p>
+            {person.interests.length > 0 && (
+              <p className="ml-11 mt-1 break-words text-xs leading-5 text-ink-2">
+                <span className="sr-only">관심 주제 </span>{person.interests.join(", ")}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden min-[1200px]:block">
+        <TableScroll label="연락처 표">
+        <table className="w-full min-w-[46rem]">
           <thead><tr>
             <th scope="col" className="th">연락처</th><th scope="col" className="th">우선순위</th>
             <th scope="col" className="th">단계</th><th scope="col" className="th">리드 점수</th>
@@ -84,21 +107,13 @@ function ContactList({ contacts, directory }: { contacts: PersonBrief[]; directo
             <th scope="col" className="th">관심 주제</th>
           </tr></thead>
           <tbody>
-            {contacts.slice(0, 200).map((p) => (
+            {visible.map((p) => (
               <tr key={p.email} className="hover:bg-canvas">
-                <th scope="row" className="td whitespace-normal py-0 text-left font-normal">
-                  <Link to={`/contacts/${encodeURIComponent(p.email)}`} state={{ directory }}
-                    className="flex min-h-12 min-w-[9rem] max-w-[19rem] items-center gap-3 py-2 hover:text-brand focus-visible:text-brand">
-                    <Avatar name={p.name} size={28} />
-                    <div className="min-w-0 flex-1">
-                      <span className="break-words font-semibold underline-offset-4 hover:underline">{p.name}</span>
-                      <p className="break-words text-xs leading-5 text-ink-2">{[p.company, p.title].filter(Boolean).join(" · ")}</p>
-                    </div>
-                    <ChevronRight size={14} className="shrink-0 text-ink-3" aria-hidden="true" />
-                  </Link>
+                <th scope="row" className="td min-w-[10rem] whitespace-normal py-0 text-left font-normal">
+                  <ContactLink person={p} directory={directory} />
                 </th>
                 <td className="td"><TierBadge tier={p.tier} label={p.tier_label} /></td>
-                <td className="td"><Badge tone={STAGE_TONE[p.stage] ?? "neutral"}>{p.stage}</Badge>{p.qualified && p.stage !== "MQL" && <Badge tone="dark" className="ml-1">요청</Badge>}</td>
+                <td className="td"><ContactStage person={p} /></td>
                 <td className="td"><ScoreBar score={p.score} compact /></td>
                 <td className="td text-right num">{p.attended}</td>
                 <td className="td"><span className="text-xs text-ink-2">{p.consent ? "동의" : "미동의"}</span></td>
@@ -107,10 +122,40 @@ function ContactList({ contacts, directory }: { contacts: PersonBrief[]; directo
             ))}
           </tbody>
         </table>
-      </TableScroll>
-      {contacts.length > 200 && <p className="px-4 py-3 text-xs text-ink-2 sm:px-5">점수순 상위 200명을 표시합니다. 검색으로 범위를 좁힐 수 있습니다.</p>}
+        </TableScroll>
+      </div>
+      {contacts.length > 200 && <p className="border-t border-line px-4 py-3 text-sm text-ink-2 sm:px-5">점수순 상위 200명을 표시합니다. 검색으로 범위를 좁힐 수 있습니다.</p>}
     </>
   );
+}
+
+function ContactLink({ person, directory }: { person: PersonBrief; directory: string }) {
+  const affiliation = [person.company, person.title].filter(Boolean).join(" · ");
+  return (
+    <Link to={`/contacts/${encodeURIComponent(person.email)}`} state={{ directory }}
+      className="group flex min-h-12 items-center gap-3 py-3 hover:text-brand focus-visible:text-brand">
+      <Avatar name={person.name} size={32} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-base font-semibold leading-6 underline-offset-4 group-hover:underline min-[1200px]:text-sm">{person.name}</p>
+        {affiliation && <p className="mt-0.5 break-words text-sm leading-5 text-ink-2 min-[1200px]:text-xs">{affiliation}</p>}
+      </div>
+      <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function ContactStage({ person }: { person: PersonBrief }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Badge tone={STAGE_TONE[person.stage] ?? "neutral"}>{person.stage}</Badge>
+      {person.qualified && person.stage !== "MQL" && <Badge tone="dark">요청</Badge>}
+    </span>
+  );
+}
+
+function nextAccountAction(account: Account) {
+  if (!account.insight || account.insight.committee_complete) return "핵심 역할 갖춤";
+  return account.insight.missing_core.map((role) => role === "구매자" ? "구매자(HR·교육) 초대" : "후원자(경영진) 초대").join(" · ");
 }
 
 function Accounts({ accounts, directory }: { accounts: Account[]; directory: string }) {
@@ -123,6 +168,43 @@ function Accounts({ accounts, directory }: { accounts: Account[]; directory: str
 
   return (
     <Card title={`복수 참석 계정 ${accounts.length}곳`} description={`연락처 ${contacts}명 · 리드가 있는 계정 ${withLead}곳`} pad={false}>
+      <ul aria-label="복수 참석 계정 목록" className="divide-y divide-line border-t border-line min-[1200px]:hidden">
+        {accounts.map((account, index) => {
+          const expanded = open === account.key;
+          const rowId = `${id}-compact-${index}`;
+          return (
+            <li key={account.key} className="px-4 pb-4 sm:px-5">
+              <Button type="button" appearance="subtle" aria-expanded={expanded} aria-controls={rowId}
+                onClick={() => setOpen(expanded ? null : account.key)}
+                icon={<Building2 size={17} aria-hidden="true" />}
+                className="min-h-12 w-full justify-start gap-1.5 text-left">
+                <span className="min-w-0 flex-1 break-words text-base font-semibold leading-6">{account.account}</span>
+                <ChevronRight size={16} className={expanded ? "shrink-0 rotate-90" : "shrink-0"} aria-hidden="true" />
+              </Button>
+              <div className="ml-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                {account.insight?.stage && <Badge tone={BUY_STAGE_TONE[account.insight.stage]}>{account.insight.stage}</Badge>}
+                <span className="num text-xs text-ink-2">최고 점수 {account.max_score}</span>
+                <span className="num text-xs text-ink-2">리드 {account.qualified}명</span>
+              </div>
+              <p className="ml-1 mt-2 break-words text-sm leading-6 text-ink-2" title={account.insight?.action ?? undefined}>{nextAccountAction(account)}</p>
+              <div id={rowId} hidden={!expanded}>
+                {expanded && (
+                  <div className="mt-3 space-y-3 border-t border-line pt-3">
+                    {account.insight && (
+                      <div className="space-y-2">
+                        <p className="break-words text-sm text-ink-2">{[account.insight.industry, account.insight.sector !== account.insight.industry && account.insight.sector].filter(Boolean).join(" · ")}</p>
+                        <CommitteeChips account={account.insight} />
+                      </div>
+                    )}
+                    <AccountMembers account={account} directory={directory} />
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden min-[1200px]:block">
       <TableScroll label="복수 참석 계정 표">
         <table className="w-full min-w-[50rem]">
           <thead><tr>
@@ -150,25 +232,11 @@ function Accounts({ accounts, directory }: { accounts: Account[]; directory: str
                     <td className="td">{a.insight?.stage ? <Badge tone={BUY_STAGE_TONE[a.insight.stage]}>{a.insight.stage}</Badge> : <span className="text-xs text-ink-3">—</span>}</td>
                     <td className="td"><ScoreBar score={a.max_score} compact /></td>
                     <td className="td">{a.qualified ? <Badge tone="brand">{a.qualified}명</Badge> : <span className="text-xs text-ink-3">—</span>}</td>
-                    <td className="td text-xs" title={a.insight?.action ?? ""}>
-                      {!a.insight || a.insight.committee_complete ? <span className="text-ink-2">핵심 역할 갖춤</span>
-                        : <span className="text-ink-2">{a.insight.missing_core.map((r) => r === "구매자" ? "구매자(HR·교육) 초대" : "후원자(경영진) 초대").join(" · ")}</span>}
-                    </td>
+                    <td className="td whitespace-normal text-xs text-ink-2" title={a.insight?.action ?? undefined}>{nextAccountAction(a)}</td>
                   </tr>
                   <tr id={rowId} hidden={!expanded}>
                     <td colSpan={7} className="border-b border-line bg-canvas px-4 py-2">
-                      {expanded && <ul className="grid w-[min(100%,calc(100vw_-_4rem))] grid-cols-1 divide-y divide-line sm:w-full sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-3">
-                        {a.members.map((m) => (
-                          <li key={m.email}>
-                            <Link to={`/contacts/${encodeURIComponent(m.email)}`} state={{ directory }}
-                              className="flex min-h-11 items-center gap-3 px-2 py-2 hover:text-brand">
-                              <Avatar name={m.name} size={26} />
-                              <div className="min-w-0 flex-1"><div className="text-sm font-medium">{m.name}</div><div className="truncate text-xs text-ink-2">{m.title}</div></div>
-                              <ScoreBar score={m.score} compact />
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>}
+                      {expanded && <AccountMembers account={a} directory={directory} />}
                     </td>
                   </tr>
                 </Fragment>
@@ -177,6 +245,27 @@ function Accounts({ accounts, directory }: { accounts: Account[]; directory: str
           </tbody>
         </table>
       </TableScroll>
+      </div>
     </Card>
+  );
+}
+
+function AccountMembers({ account, directory }: { account: Account; directory: string }) {
+  return (
+    <ul aria-label={`${account.account}의 연락처`} className="grid gap-x-4 divide-y divide-line sm:grid-cols-2 sm:divide-y-0 min-[1440px]:grid-cols-3">
+      {account.members.map((member) => (
+        <li key={member.email} className="min-w-0">
+          <Link to={`/contacts/${encodeURIComponent(member.email)}`} state={{ directory }}
+            className="flex min-h-12 items-center gap-3 py-2 hover:text-brand">
+            <Avatar name={member.name} size={28} />
+            <div className="min-w-0 flex-1">
+              <span className="break-words text-sm font-medium">{member.name}</span>
+              {member.title && <p className="break-words text-xs leading-5 text-ink-2">{member.title}</p>}
+            </div>
+            <span className="num shrink-0 text-sm text-ink-2" aria-label={`리드 점수 ${member.score}`}>{member.score}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

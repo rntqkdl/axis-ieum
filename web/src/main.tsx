@@ -2,9 +2,11 @@ import { StrictMode, Suspense, lazy, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { FluentProvider, webLightTheme } from "@fluentui/react-components";
+import { FluentProvider } from "@fluentui/react-components";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./index.css";
 import { AsOfContext } from "./lib/api";
+import { lightTheme } from "./lib/theme";
 import { Loading, ToastProvider } from "./components/ui";
 import Layout from "./components/Layout";
 import Overview from "./pages/Overview";
@@ -34,7 +36,7 @@ function App() {
   return (
     <AsOfContext.Provider value={{ asOf, setAsOf }}>
       <QueryClientProvider client={queryClient}>
-        <FluentProvider theme={webLightTheme} className="min-h-screen">
+        <FluentProvider theme={lightTheme} className="min-h-screen">
           <ToastProvider>
             <BrowserRouter>
               <Suspense fallback={<Loading label="화면을 여는 중" />}>

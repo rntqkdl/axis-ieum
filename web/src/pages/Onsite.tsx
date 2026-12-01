@@ -66,56 +66,56 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
   return (
     <>
       <section aria-label="선택한 행사" className="mb-6 overflow-hidden rounded-xl border border-line bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
-          <div className="min-w-0 flex-1">
-            <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+        <div className="grid items-center gap-4 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0">
+            <h2 className="break-keep text-xl font-semibold [overflow-wrap:anywhere] sm:text-2xl">{event.name}</h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
               <span className="num">{event.id} · {fmtDate(event.date, true)}</span><span>{event.type}</span>
               {event.demo && <Badge>데모</Badge>}
             </div>
-            <h2 className="break-words text-xl font-semibold">{event.name}</h2>
             {others.length > 1 && (
-              <select aria-label="현장 행사 선택" className="input mt-2 max-w-full" value={event.id} onChange={(e) => onSelect(e.target.value)}>
+              <select aria-label="현장 행사 선택" className="input mt-3 min-h-11 w-full max-w-full sm:w-auto" value={event.id} onChange={(e) => onSelect(e.target.value)}>
                 {others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             )}
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Link className="btn-primary min-h-10" to={"/checkin/" + encodeURIComponent(event.id)}>
+          <div className="grid items-center gap-2 sm:flex sm:flex-wrap md:justify-end">
+            <Link className="btn-primary min-h-11" to={"/checkin/" + encodeURIComponent(event.id)}>
               <QrCode size={16} aria-hidden="true" />체크인 화면
             </Link>
             {asOf !== event.date && (
-              <Button type="button" appearance="subtle" icon={<CalendarClock size={16} aria-hidden="true" />} onClick={() => {
+              <Button type="button" appearance="subtle" className="min-h-11" icon={<CalendarClock size={16} aria-hidden="true" />} onClick={() => {
                 setAsOf(event.date);
                 toast("기준일을 행사일(" + fmtDate(event.date) + ")로 맞췄습니다");
               }}>기준일을 행사일로</Button>
             )}
           </div>
         </div>
-        <dl aria-label="입장 현황" className="grid grid-cols-2 gap-px border-t border-line bg-line md:grid-cols-4">
+        <dl aria-label="입장 현황" className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4">
           {stats.map(({ label, value }) => (
-            <div key={label} className="bg-canvas px-4 py-3 sm:px-6">
-              <dt className="text-xs text-ink-3">{label}</dt>
-              <dd className="num mt-1 text-lg font-semibold">{value}<span className="ml-1 text-xs font-normal text-ink-3">명</span></dd>
+            <div key={label} className="min-w-0 bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+              <dt className="text-sm text-ink-2">{label}</dt>
+              <dd className="num mt-1 text-2xl font-semibold">{value}<span className="ml-1 text-sm font-normal text-ink-2">명</span></dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <Segmented<View> label="현장 운영 보기" className="mb-3" value={view} onChange={setView} options={[
+      <Segmented<View> label="현장 운영 보기" className="mb-4" value={view} onChange={setView} options={[
         { value: "attendees", label: "참가자 · 현장 메모" }, { value: "invites", label: "초대 추천" },
       ]} />
       {view === "attendees" ? <Roster eventId={event.id} /> : <Invites eventId={event.id} />}
 
       <section aria-label="신청 시스템 연동" className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">신청 시스템 연동</h2>
-          <p className="num mt-0.5 break-words text-xs text-ink-3">
+          <h2 className="text-base font-semibold">신청 시스템 연동</h2>
+          <p className="num mt-0.5 break-words text-sm text-ink-2">
             {sync ? "마지막 수신 " + fmtDate(sync.received_at) + " " + sync.received_at.slice(11, 16)
               + " · " + sync.received + "명 (신규 " + sync.created + " · 갱신 " + sync.updated + ") · " + sync.source
               : "아직 받은 명단이 없습니다."}
           </p>
         </div>
-        <Button type="button" appearance="secondary" disabled={act.isPending}
+        <Button type="button" appearance="secondary" className="min-h-11" disabled={act.isPending}
           icon={<RefreshCw size={15} aria-hidden="true" />}
           onClick={() => act.mutate({ path: "/api/integrations/demo/" + event.id }, {
             onSuccess: (result) => {
@@ -148,13 +148,13 @@ function Roster({ eventId }: { eventId: string }) {
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
   return (
-    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]">
-      <section aria-labelledby="onsite-roster-heading" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
-        <header className="space-y-3 border-b border-line p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="onsite-roster-heading" className="text-base font-semibold">참가자 명단</h2>
-            <SearchBox value={search} onChange={(_, value) => setSearch(value.value)} aria-label="참가자 검색"
-              placeholder="이름, 회사, 입장 코드" className="w-full sm:w-auto" />
+    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,18rem)] xl:gap-7">
+      <section aria-labelledby="onsite-roster-heading" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white [container-type:inline-size]">
+        <header className="space-y-3 border-b border-line px-4 py-4 sm:px-6 sm:py-5">
+          <div className="grid items-center gap-3 sm:grid-cols-[1fr_minmax(14rem,20rem)]">
+            <h2 id="onsite-roster-heading" className="text-xl font-semibold">참가자 명단</h2>
+            <SearchBox value={search} onChange={(_, value) => setSearch(value.value)} aria-label="참가자 검색" size="large"
+              placeholder="이름, 회사, 입장 코드" className="min-h-11 w-full" style={{ minWidth: 0 }} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <Segmented<RosterFilter> label="입장 상태" value={filter} onChange={setFilter} options={[
@@ -167,7 +167,7 @@ function Roster({ eventId }: { eventId: string }) {
         </header>
         {rows.length === 0 ? <Empty title={query ? "검색 결과가 없습니다" : "이 상태의 참가자가 없습니다"} /> : (
           <>
-            <div className="hidden sm:block">
+            <div className="hidden [@container_(min-width:46rem)]:block">
               <TableScroll label="행사 참가자 표">
                 <table className="w-full">
                   <thead><tr>
@@ -187,10 +187,16 @@ function Roster({ eventId }: { eventId: string }) {
                 </table>
               </TableScroll>
             </div>
-            <ul className="divide-y divide-line sm:hidden">
+            <ul className="divide-y divide-line [@container_(min-width:46rem)]:hidden">
               {rows.map((attendee) => (
-                <li key={attendee.token} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4">
-                  <AttendeeIdentity attendee={attendee} /><AttendeeAccess attendee={attendee} />
+                <li key={attendee.token} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-4 sm:px-6">
+                  <AttendeeIdentity attendee={attendee} />
+                  <AttendeeAccess attendee={attendee} />
+                  <div className="col-span-2 flex flex-wrap gap-x-3 gap-y-1 pl-10 text-xs text-ink-2">
+                    <span>{attendee.role_label}</span>
+                    <span className="num">리드 점수 {attendee.score}</span>
+                    {attendee.notes > 0 && <span className="num">메모 {attendee.notes}건</span>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -198,8 +204,8 @@ function Roster({ eventId }: { eventId: string }) {
         )}
       </section>
       <aside aria-labelledby="onsite-notes-heading" className="min-w-0">
-        <h2 id="onsite-notes-heading" className="mb-2 flex items-baseline gap-2 text-base font-semibold">
-          현장 메모 <span className="num text-xs font-normal text-ink-3">{data.notes.length}건</span>
+        <h2 id="onsite-notes-heading" className="mb-3 flex items-baseline gap-2 text-lg font-semibold">
+          현장 메모 <span className="num text-sm font-normal text-ink-2">{data.notes.length}건</span>
         </h2>
         {data.notes.length === 0
           ? <p className="border-t border-line py-4 text-sm text-ink-3">체크인에서 남긴 메모가 이곳에 모입니다.</p>
@@ -224,12 +230,12 @@ function Roster({ eventId }: { eventId: string }) {
 function AttendeeIdentity({ attendee }: { attendee: Attendee }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <Avatar name={attendee.name} size={28} />
+      <Avatar name={attendee.name} size={30} />
       <div className="min-w-0">
-        <Link to={"/contacts/" + encodeURIComponent(attendee.email)} className="block truncate font-semibold text-info underline-offset-4 hover:underline">
+        <Link to={"/contacts/" + encodeURIComponent(attendee.email)} className="block break-keep text-base font-semibold text-info underline-offset-4 [overflow-wrap:anywhere] hover:underline">
           {attendee.name}
         </Link>
-        <p className="truncate text-xs text-ink-3">{[attendee.company, attendee.title, attendee.prior_events.length > 0
+        <p className="break-keep text-xs text-ink-2 [overflow-wrap:anywhere]">{[attendee.company, attendee.title, attendee.prior_events.length > 0
           ? "이전 참석 " + attendee.prior_events.length + "회" : null].filter(Boolean).join(" · ")}</p>
       </div>
     </div>
@@ -241,7 +247,7 @@ function AttendeeAccess({ attendee }: { attendee: Attendee }) {
     ? <Badge tone="good">{attendee.checked_in_at.slice(11, 16)} 입장</Badge>
     : <a href={"/ticket/" + attendee.token} target="_blank" rel="noreferrer"
       aria-label={"입장권 QR 열기 · " + attendee.code}
-      className="num inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap text-xs text-info underline-offset-4 hover:underline">
+      className="num inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-sm text-info underline-offset-4 hover:underline">
       <QrCode size={14} aria-hidden="true" />{attendee.code}
     </a>;
 }

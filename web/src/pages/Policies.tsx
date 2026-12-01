@@ -1,6 +1,6 @@
 import { Button } from "@fluentui/react-components";
 import { useApi, type Finding } from "../lib/api";
-import { Badge, Card, ErrorNote, LEVEL, Loading, PageHeader, TableScroll } from "../components/ui";
+import { Badge, Card, ErrorNote, LevelBadge, Loading, PageHeader, TableScroll } from "../components/ui";
 
 interface Data {
   approval: Finding[];
@@ -32,6 +32,13 @@ const sections = [
   { id: "ontology-policy", label: "온톨로지" },
 ];
 
+const lowRiskRule: Finding = {
+  code: "no-risk",
+  label: "위험 요인 없음",
+  level: "auto",
+  detail: "기준 검사 통과, 검수된 답변, 본인 신호에 맞춘 개인화, 일반 리드",
+};
+
 export default function Policies() {
   const { data, error, isLoading } = useApi<Data>("/api/policies", false);
   if (isLoading) return <Loading />;
@@ -39,35 +46,21 @@ export default function Policies() {
   const e = data.scoring.engagement;
 
   return (
-    <>
+    <div className="mx-auto w-full max-w-6xl">
       <PageHeader title="정책" description="config/의 YAML 변경은 다음 실행부터 적용됩니다." />
-      <nav aria-label="정책 목차" className="mb-5 flex flex-wrap gap-1 border-y border-line py-1">
+      <nav aria-label="정책 목차" className="mb-6 flex flex-wrap gap-x-2 gap-y-1 border-y border-line py-1.5">
         {sections.map(({ id, label }) => (
           <Button key={id} as="a" href={`#${id}`} appearance="subtle" className="min-h-11">{label}</Button>
         ))}
       </nav>
-      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div id="approval-policy" tabIndex={-1} className="min-w-0 scroll-mt-24 xl:col-span-2">
-          <Card title="승인 정책" description="초안에 여러 위험 요인이 있으면 가장 높은 수준을 적용합니다." pad={false}>
-            <TableScroll label="승인 정책 표">
-            <table className="w-full min-w-[34rem]">
-              <thead><tr><th scope="col" className="th">위험 요인</th><th scope="col" className="th">처리</th><th scope="col" className="th">설명</th></tr></thead>
-              <tbody>
-                {data.approval.map((r) => (
-                  <tr key={r.code}><td className="td font-medium">{r.label}</td><td className="td"><Badge tone={LEVEL[r.level].tone} dot>{LEVEL[r.level].label}</Badge></td>
-                    <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">{r.detail}</td></tr>
-                ))}
-                <tr><td className="td font-medium">위험 요인 없음</td><td className="td"><Badge tone="good" dot>자동 승인</Badge></td>
-                  <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">기준 검사 통과, 검수된 답변, 본인 신호에 맞춘 개인화, 일반 리드</td></tr>
-              </tbody>
-            </table>
-            </TableScroll>
-          </Card>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-6 min-[1420px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div id="approval-policy" tabIndex={-1} className="min-w-0 scroll-mt-24 min-[1420px]:col-span-2">
+          <ApprovalRules rules={[...data.approval, lowRiskRule]} />
         </div>
 
         <div id="scoring-policy" tabIndex={-1} className="min-w-0 scroll-mt-24">
           <Card title="리드 점수 모델" description="고객 기준 우선순위(P1~P5)가 지켜지도록 정한 가중치입니다. 분기마다 실제 문의 결과로 보정합니다.">
-            <div className="grid min-w-0 gap-5 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-6 md:grid-cols-2">
               <div>
                 <h3 className="mb-2 text-sm font-semibold">적합도 · 직무</h3>
                 {Object.entries(data.scoring.fit.audience).map(([k, v]) => <Row key={k} k={k} v={`+${v}`} />)}
@@ -82,8 +75,8 @@ export default function Policies() {
                 <Row k="같은 회사 참석자" v={`+${e.account_peers}`} />
               </div>
             </div>
-            <div className="mt-5 grid min-w-0 gap-5 border-t border-line pt-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+            <div className="mt-6 grid min-w-0 gap-6 border-t border-line pt-5 md:grid-cols-2">
+              <div className="md:col-span-2">
                 <h3 className="mb-2 text-sm font-semibold">우선순위 <span className="font-normal text-ink-2">· 고객 기준, 2026-11-29 통화</span></h3>
                 <div className="flex flex-wrap gap-2">{Object.entries(data.scoring.tiers).map(([k, v]) => <Badge key={k} tone={k === "1" ? "dark" : "neutral"} className="h-auto min-h-5 max-w-full whitespace-normal py-0.5">P{k} {v}</Badge>)}</div>
               </div>
@@ -126,36 +119,36 @@ export default function Policies() {
         </div>
       </div>
 
-      <div id="integration-policy" tabIndex={-1} className="mt-5 min-w-0 scroll-mt-24">
+      <div id="integration-policy" tabIndex={-1} className="mt-6 min-w-0 scroll-mt-24">
         <Card title="신청 시스템 연동"
           description="신청 어드민에서 명단을 받으면 참가자별 입장 코드와 QR 주소를 반환합니다.">
-          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-6 md:grid-cols-2">
             <div>
               <h3 className="mb-2 text-sm font-semibold">받는 항목</h3>
               {Object.entries(data.integration.fields).filter(([, v]) => !v.includes("권장")).map(([k, v]) => <Row key={k} k={v} v={k} />)}
-              <p className="mt-3 text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">연동 주소 <span className="num">{data.integration.endpoint}</span> · {data.integration.returns}</p>
+              <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2 [overflow-wrap:anywhere]">연동 주소 <span className="num">{data.integration.endpoint}</span> · {data.integration.returns}</p>
             </div>
             <div>
               <h3 className="mb-2 text-sm font-semibold">신청 양식 권장 항목</h3>
               {Object.entries(data.integration.fields).filter(([, v]) => v.includes("권장")).map(([k, v]) => <Row key={k} k={v.replace(" (권장 추가 항목)", "")} v={k} />)}
-              <p className="mt-3 text-sm leading-6 text-ink-2">직무와 관심 주제는 맞춤 연락의 근거가 되고, 영업 연락 동의는 리드 전달의 근거가 됩니다. 세 항목 모두 선택입니다.</p>
+              <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2">직무와 관심 주제는 맞춤 연락의 근거가 되고, 영업 연락 동의는 리드 전달의 근거가 됩니다. 세 항목 모두 선택입니다.</p>
             </div>
           </div>
         </Card>
       </div>
 
-      <div id="ontology-policy" tabIndex={-1} className="mt-5 min-w-0 scroll-mt-24">
+      <div id="ontology-policy" tabIndex={-1} className="mt-6 min-w-0 scroll-mt-24">
         <Card title="도메인 온톨로지"
           description="연락처·계정·질문·주제·제품·글의 관계로 리드의 근거와 다음 행동을 설명합니다. 점수는 별도 모델에서 계산합니다."
           actions={<Badge tone={data.ontology.reviewed ? "good" : "warn"}>{data.ontology.reviewed ? "검수 완료" : `v${data.ontology.version} · 검수 전`}</Badge>}>
-          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-6 md:grid-cols-2">
             <div>
               <h3 className="mb-2 text-sm font-semibold">개념</h3>
               <dl className="divide-y divide-line">
                 {data.ontology.concepts.map((c) => (
                   <div key={c.name} className="py-2">
                     <dt className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{c.name}<span className="break-words text-xs font-normal text-ink-2">schema.org/{c.schema}</span></dt>
-                    <dd className="mt-1 break-words text-sm text-ink-2">{c.desc}</dd>
+                    <dd className="mt-1 max-w-[62ch] break-words text-sm leading-relaxed text-ink-2">{c.desc}</dd>
                   </div>
                 ))}
               </dl>
@@ -189,10 +182,49 @@ export default function Policies() {
           </div>
         </Card>
       </div>
-    </>
+    </div>
+  );
+}
+
+function ApprovalRules({ rules }: { rules: Finding[] }) {
+  return (
+    <Card title="승인 정책" description="초안에 여러 위험 요인이 있으면 가장 높은 수준을 적용합니다." pad={false}>
+      <ul aria-label="승인 규칙" className="divide-y divide-line border-t border-line sm:hidden">
+        {rules.map((rule) => (
+          <li key={rule.code} className="px-4 py-4">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <p className="break-words text-base font-semibold leading-6">{rule.label}</p>
+              <LevelBadge level={rule.level} />
+            </div>
+            <p className="break-words text-sm leading-relaxed text-ink-2">{rule.detail}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden sm:block">
+        <TableScroll label="승인 정책 표">
+          <table className="w-full">
+            <thead><tr><th scope="col" className="th">위험 요인</th><th scope="col" className="th">처리</th><th scope="col" className="th">설명</th></tr></thead>
+            <tbody>
+              {rules.map((rule) => (
+                <tr key={rule.code}>
+                  <th scope="row" className="td whitespace-normal break-words text-left font-medium">{rule.label}</th>
+                  <td className="td"><LevelBadge level={rule.level} /></td>
+                  <td className="td whitespace-normal py-3 text-sm leading-relaxed text-ink-2">{rule.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      </div>
+    </Card>
   );
 }
 
 function Row({ k, v }: { k: string; v: string }) {
-  return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] items-baseline gap-3 border-b border-line py-2 text-sm leading-5 last:border-0"><span className="break-words text-ink-2">{k}</span><span className="num break-words text-right font-medium">{v}</span></div>;
+  return (
+    <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-baseline gap-3 border-b border-line py-2.5 text-sm leading-relaxed last:border-0">
+      <span className="text-ink-2 [overflow-wrap:anywhere]">{k}</span>
+      <span className="num text-right font-medium [overflow-wrap:anywhere]">{v}</span>
+    </div>
+  );
 }

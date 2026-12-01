@@ -12,24 +12,26 @@ export default function Ticket() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="h-14 border-b border-line bg-white/70 backdrop-blur flex items-center px-6">
+      <header className="flex min-h-14 items-center border-b border-line bg-white px-4 sm:px-6">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-brand flex items-center justify-center">
             <svg width="15" height="15" viewBox="0 0 32 32"><path d="M8 16h15M17 9l7 7-7 7" stroke="white" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
-          <span className="font-semibold text-[14px]">이음러닝</span>
+          <span className="text-sm font-semibold">이음러닝</span>
         </div>
       </header>
-      <main className="max-w-[520px] mx-auto px-6 py-10">
+      <main className="mx-auto max-w-[32rem] px-4 py-6 sm:px-6 sm:py-10">
         {!reg ? <div className="flex justify-center py-20 text-ink-3"><Loader2 className="animate-spin" size={18} /></div> : (
-          <div className="card p-8 text-center">
-            <div className="eyebrow mb-2">입장권</div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">{reg.event.name}</h1>
-            <p className="text-sm text-ink-2 mt-1 num">{reg.event.date.replace(/-/g, ".")} · {reg.name} · {reg.company}</p>
-            <div className="mx-auto mt-7 w-fit rounded-2xl border border-line p-4 bg-white" dangerouslySetInnerHTML={{ __html: reg.qr_svg }} />
+          <div className="card p-5 text-center sm:p-8">
+            <div className="mb-2 text-xs font-medium text-ink-3">입장권</div>
+            <h1 className="page-title">{reg.event.name}</h1>
+            <p className="num mt-2 text-sm text-ink-2 [overflow-wrap:anywhere]">{reg.event.date.replace(/-/g, ".")} · {reg.name} · {reg.company}</p>
+            <div className="mx-auto mt-6 flex w-fit max-w-full justify-center rounded-xl border border-line bg-white p-3">
+              <img alt="입장 QR 코드" className="h-auto max-w-full" src={`data:image/svg+xml,${encodeURIComponent(reg.qr_svg)}`} />
+            </div>
             <div className="mt-4 text-xs text-ink-3">입장 코드</div>
             <div className="num text-[26px] font-semibold tracking-[0.25em] mt-0.5">{reg.code}</div>
-            <p className="text-sm text-ink-2 mt-6 leading-6">행사 당일 입구에서 이 QR 코드를 보여 주세요.<br />QR이 읽히지 않으면 입장 코드를 말씀해 주시면 됩니다.</p>
+            <p className="mx-auto mt-6 max-w-[33ch] text-sm text-ink-2 [word-break:keep-all]">행사 당일 입구에서 이 QR 코드를 보여 주세요. QR이 읽히지 않으면 입장 코드를 말씀해 주시면 됩니다.</p>
           </div>
         )}
       </main>

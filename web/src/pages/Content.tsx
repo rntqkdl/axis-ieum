@@ -22,13 +22,27 @@ export default function Content() {
   return (
     <>
       <PageHeader title="콘텐츠" />
-      <Segmented<Tab> className="mb-4" label="콘텐츠 보기" value={tab} onChange={setTab} options={[
+      <Segmented<Tab> className="mb-5" label="콘텐츠 보기" value={tab} onChange={setTab} options={[
         { value: "answers", label: "답변 라이브러리", count: data.answers.length },
         { value: "gap", label: "수요와 공급" }, { value: "articles", label: "발행 글", count: data.articles.length }]} />
       {tab === "answers" && <Answers answers={data.answers} reviewed={reviewed} />}
       {tab === "gap" && <GapView gap={data.gap} />}
       {tab === "articles" && (
         <Card title="발행 글" pad={false}>
+          <ul aria-label="발행 글 목록" className="divide-y divide-line border-t border-line min-[880px]:hidden">
+            {data.articles.map((article) => (
+              <li key={article.article_no} className="px-4 py-4 sm:px-5">
+                <h3 className="break-words text-base font-semibold leading-6">{article.title}</h3>
+                <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-ink-2">
+                  <span>{article.topic}</span><span>{article.audience}</span>
+                </p>
+                <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
+                  <time dateTime={article.published_on} className="num">{fmtDate(article.published_on, true)}</time><span>{article.channel}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden min-[880px]:block">
           <TableScroll label="발행 글 표">
           <table className="w-full min-w-[39rem]">
             <thead><tr><th scope="col" className="th">발행일</th><th scope="col" className="th">제목</th><th scope="col" className="th">주제</th><th scope="col" className="th">대상 독자</th><th scope="col" className="th">채널</th></tr></thead>
@@ -42,6 +56,7 @@ export default function Content() {
               </tr>))}</tbody>
           </table>
           </TableScroll>
+          </div>
         </Card>
       )}
     </>
@@ -55,19 +70,19 @@ function Answers({ answers, reviewed }: { answers: Answer[]; reviewed: number })
     <Card title="답변 라이브러리" description={`검수 완료 ${reviewed} / ${answers.length}종 · 검수한 답변은 후속 메일에 재사용됩니다.`} pad={false}>
       <div className="divide-y divide-line border-t border-line">
         {answers.map((a) => (
-          <article key={a.id} className="grid min-w-0 grid-cols-1 items-start gap-4 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(13rem,0.42fr)] lg:gap-6">
+          <article key={a.id} className="grid min-w-0 grid-cols-1 items-start gap-5 px-4 py-5 sm:px-6 sm:py-6 min-[1050px]:grid-cols-[minmax(0,1fr)_minmax(15rem,0.42fr)] min-[1050px]:gap-8">
             <div className="min-w-0">
-              <h3 className="break-words text-base font-semibold">{a.question}</h3>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-2"><span>{a.topic}</span>
+              <h3 className="max-w-[62ch] break-words text-base font-semibold leading-6 sm:text-lg sm:leading-7">{a.question}</h3>
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-2"><span>{a.topic}</span>
                 <span className="num">질문 {a.asked} · 사용 {a.used}</span>
                 {a.needs_sales && <span className="font-medium text-warn">영업 답변{a.sales_reason ? ` · ${a.sales_reason}` : ""}</span>}</div>
               {a.needs_sales
-                ? <p className="mt-2 max-w-3xl break-words text-sm leading-6 text-ink-2"><span className="font-medium">메일에서는 담당자 연락을 안내합니다.</span> 영업 담당 참고 정보 {a.answer}</p>
-                : <p className="mt-2 max-w-3xl break-words text-sm leading-6 text-ink-2">{a.answer}</p>}
+                ? <p className="mt-3 max-w-[62ch] break-words text-sm leading-relaxed text-ink-2"><span className="font-medium">메일에서는 담당자 연락을 안내합니다.</span> 영업 담당 참고 정보 {a.answer}</p>
+                : <p className="mt-3 max-w-[62ch] break-words text-sm leading-relaxed text-ink-2">{a.answer}</p>}
             </div>
-            <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 border-t border-line pt-3 lg:flex-col lg:items-start lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-              <div className="min-w-0 flex-1 text-sm">
-                <h4 className="mb-1 text-xs font-medium text-ink-2">연결 글</h4>
+            <div className="grid min-w-0 items-end gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto] min-[1050px]:grid-cols-1 min-[1050px]:justify-items-start min-[1050px]:border-l min-[1050px]:border-t-0 min-[1050px]:pl-5 min-[1050px]:pt-0">
+              <div className="min-w-0 text-sm">
+                <h4 className="mb-1 text-sm font-medium">연결 글</h4>
                 {a.articles.length === 0 ? <p className="text-xs text-ink-2">연결된 글 없음</p> : (
                   <ul className="space-y-1">
                     {a.articles.map((x) => (
@@ -79,7 +94,7 @@ function Answers({ answers, reviewed }: { answers: Answer[]; reviewed: number })
                 )}
               </div>
               {!a.needs_sales && (
-                <ToggleButton type="button" checked={a.reviewed} disabled={act.isPending} className="min-h-11"
+                <ToggleButton type="button" checked={a.reviewed} disabled={act.isPending} className="min-h-11 justify-self-start"
                   aria-label={`${a.question} 검수 상태`}
                   icon={a.reviewed ? <CheckCircle2 size={16} aria-hidden="true" /> : undefined}
                   onClick={() => act.mutate({ path: `/api/content/answers/${a.id}/review`, body: { reviewed: !a.reviewed } }, {
@@ -100,7 +115,7 @@ function Answers({ answers, reviewed }: { answers: Answer[]; reviewed: number })
 function GapView({ gap }: { gap: Gap }) {
   const maxDemand = Math.max(1, ...gap.topics.map((t) => t.questions + t.interest));
   return (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <Card title="청중 구성 대비 글 공급" description="행사 후기 제외 · 비중 차이(%p)">
         <div className="mb-4"><Legend items={[{ label: "참석자 비중", color: CONTENT_SHARE_COLORS.attendees }, { label: "글 비중", color: CONTENT_SHARE_COLORS.articles }]} /></div>
         <ShareCompare rows={gap.audiences.map((a) => ({ label: a.audience, a: a.attendee_share, b: a.article_share, aRaw: a.attendees, bRaw: a.articles }))} />
@@ -110,18 +125,18 @@ function GapView({ gap }: { gap: Gap }) {
       </Card>
       <Card title="주제별 수요" description="사전 질문 + 설문 관심 주제 응답 수, 그리고 발행 글 수" pad={false}>
         <TableScroll label="주제별 수요 표">
-        <table className="w-full min-w-[23rem]">
-          <thead><tr><th scope="col" className="th">주제</th><th scope="col" className="th w-[45%]">수요</th><th scope="col" className="th text-right">글</th></tr></thead>
+        <table className="w-full table-fixed [&_.td]:px-2.5 sm:[&_.td]:px-4 [&_.th]:px-2.5 sm:[&_.th]:px-4">
+          <thead><tr><th scope="col" className="th">주제</th><th scope="col" className="th w-[44%]">수요</th><th scope="col" className="th w-[16%] text-right">글</th></tr></thead>
           <tbody>{gap.topics.map((t) => (
             <tr key={t.topic}>
-              <td className="td">{t.topic}</td>
+              <th scope="row" className="td whitespace-normal break-words text-left font-medium">{t.topic}</th>
               <td className="td">
-                <div className="flex items-center gap-2">
-                  <div aria-hidden="true" className="flex h-2 flex-1 overflow-hidden rounded-full bg-line">
+                <div className="flex min-w-0 flex-col gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:gap-2">
+                  <div aria-hidden="true" className="flex h-2 min-h-2 min-w-0 overflow-hidden rounded-full bg-line min-[520px]:flex-1">
                     <div className="bg-brand" style={{ width: `${(t.questions / maxDemand) * 100}%` }} />
                     <div className="bg-brand-100" style={{ width: `${(t.interest / maxDemand) * 100}%` }} />
                   </div>
-                  <span className="num text-2xs text-ink-3 w-16 text-right">{t.questions} + {t.interest}</span>
+                  <span className="num shrink-0 text-xs text-ink-2 min-[520px]:w-14 min-[520px]:text-right">{t.questions} + {t.interest}</span>
                 </div>
               </td>
               <td className="td text-right num">{t.articles}</td>
