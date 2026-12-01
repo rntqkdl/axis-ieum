@@ -85,3 +85,9 @@ var/                        실행 상태 · 발송 기록 (git 제외)
 ## 데이터와 이름에 대해
 
 회사명(이음러닝) · 인명 · 수치는 과제용 가명 · 가상 데이터입니다. 데이터 파일은 업체 제공 자료라 저장소에 포함하지 않습니다(`data/customer/README.md`). 메일은 실제로 보내지 않고 기록만 남깁니다.
+
+## 기여자
+
+### gracechoek
+
+[gracechoek](https://github.com/gracechoek)은 [원본 AXIS 이음 프로젝트](https://github.com/gracechoek/axis-ieum)의 저장소 소유자이자 기여자입니다.
