@@ -82,7 +82,7 @@ export default function Overview() {
     <>
       <PageHeader title="개요" />
 
-      <div className="mb-8 grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)] lg:gap-6">
+      <div className="mb-8 grid items-start gap-5 md:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)] lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)] lg:gap-6">
         <section aria-labelledby="operations-desk" className="card min-w-0 overflow-hidden">
           <div className="px-4 pt-5 sm:px-6 sm:pt-6">
             <h2 id="operations-desk" className="text-lg font-semibold tracking-tight">지금 할 일</h2>

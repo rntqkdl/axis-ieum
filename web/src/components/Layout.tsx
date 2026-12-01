@@ -118,7 +118,7 @@ export default function Layout() {
 
       <div className="min-w-0 flex-1 xl:ml-56">
         <header className="sticky top-0 z-10 border-b border-line bg-white">
-          <div className="workspace-width flex min-h-14 flex-wrap items-center gap-x-1 sm:min-h-16 sm:gap-x-3">
+          <div className="workspace-width flex min-h-14 flex-wrap items-center sm:min-h-16 sm:gap-x-3">
             <Button ref={menuButton} type="button" appearance="subtle" aria-label="메뉴 열기" aria-expanded={menuOpen}
               aria-controls="site-sidebar" className="!min-h-11 !min-w-11 shrink-0 xl:!hidden" onClick={() => {
                 setSearchOpen(false);
@@ -152,7 +152,7 @@ export default function Layout() {
             <div className="ml-auto flex h-14 shrink-0 items-center gap-2 text-xs text-ink-3 sm:h-16">
               <label htmlFor="workspace-date" className="sr-only sm:not-sr-only">기준일</label>
               <Input id="workspace-date" type="date" value={asOf} onChange={(_, data) => setAsOf(data.value || (meta?.as_of_default ?? asOf))}
-                className="num w-[7.25rem] sm:w-32" style={{ minWidth: 0 }} />
+                input={{ className: "!text-xs sm:!text-sm" }} className="num w-[7.5rem] sm:w-32" style={{ minWidth: 0 }} />
             </div>
           </div>
         </header>
