@@ -12,6 +12,7 @@
 표준 라이브러리 urllib만 씁니다.
 """
 
+import base64
 import json
 import os
 import urllib.error
@@ -33,8 +34,11 @@ def configured() -> bool:
 def _request(method: str, path: str, body: bytes | None = None, headers: dict | None = None, timeout: int = 60) -> bytes:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    auth = {"apikey": key}
+    if key.count(".") == 2:  # 예전 JWT 형식 service_role 키. 새 sb_secret_ 키는 apikey 헤더만 받습니다.
+        auth["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(f"{base}/storage/v1/{path}", data=body, method=method,
-                                 headers={"Authorization": f"Bearer {key}", "apikey": key, **(headers or {})})
+                                 headers={**auth, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
@@ -44,15 +48,27 @@ def _request(method: str, path: str, body: bytes | None = None, headers: dict | 
         raise StorageError(f"Supabase Storage에 연결할 수 없습니다: {e.reason}") from e
 
 
+def _to_key(name: str) -> str:
+    """Supabase Storage는 객체 키에 한글을 받지 않아(InvalidKey) 파일 이름을 base64url로 바꿔 저장합니다."""
+    stem = base64.urlsafe_b64encode(name.encode()).decode().rstrip("=")
+    return f"f_{stem}{Path(name).suffix}"
+
+
+def _from_key(key: str) -> str:
+    stem = key[2:].rsplit(".", 1)[0]
+    return base64.urlsafe_b64decode(stem + "=" * (-len(stem) % 4)).decode()
+
+
 def _object_path(name: str) -> str:
-    return urllib.parse.quote(f"{os.environ['IEUM_DATA_BUCKET']}/{name}")
+    return urllib.parse.quote(f"{os.environ['IEUM_DATA_BUCKET']}/{_to_key(name)}")
 
 
 def list_files() -> list[str]:
     body = json.dumps({"prefix": "", "limit": 100, "sortBy": {"column": "name", "order": "asc"}}).encode()
     out = _request("POST", f"object/list/{urllib.parse.quote(os.environ['IEUM_DATA_BUCKET'])}", body,
                    {"Content-Type": "application/json"})
-    return [o["name"] for o in json.loads(out) if o.get("id")]       # 폴더 항목은 id가 없음
+    keys = [o["name"] for o in json.loads(out) if o.get("id")]       # 폴더 항목은 id가 없음
+    return [_from_key(k) for k in keys if k.startswith("f_")]
 
 
 def ensure_customer_data(data_dir: Path) -> bool:

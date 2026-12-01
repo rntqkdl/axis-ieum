@@ -3,11 +3,11 @@
   "installCommand": "cd web && npm ci --no-audit --no-fund",
   "buildCommand": "cd web && npm run build",
   "outputDirectory": "web/dist",
+  "regions": ["icn1"],
   "functions": {
     "api/index.py": {
       "includeFiles": "{src/**,deployments/**}",
-      "maxDuration": 60,
-      "memory": 1024
+      "maxDuration": 60
     }
   },
   "rewrites": [

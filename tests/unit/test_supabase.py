@@ -23,7 +23,12 @@ class FakeStorage(BaseHTTPRequestHandler):
         pass
 
     def _auth_ok(self):
-        return self.headers.get("Authorization") == "Bearer svc" and self.headers.get("apikey") == "svc"
+        # 실제 Supabase처럼: 새 sb_secret_ 키는 apikey 헤더만, Bearer로 보내면 JWS 오류
+        key = self.headers.get("apikey")
+        bearer = self.headers.get("Authorization")
+        if key == "sb_secret_svc":
+            return bearer is None
+        return key == "svc.jwt.sig" and bearer == "Bearer svc.jwt.sig"
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -34,7 +39,10 @@ class FakeStorage(BaseHTTPRequestHandler):
         if path == "/storage/v1/object/list/bucket":
             items = [{"name": k.split("/", 1)[1], "id": "x"} for k in self.objects] + [{"name": "folder", "id": None}]
             return self._send(200, json.dumps(items).encode())
-        self.objects[path.removeprefix("/storage/v1/object/")] = body
+        key = path.removeprefix("/storage/v1/object/")
+        if not key.isascii():                                     # 실제 Storage는 한글 키를 InvalidKey로 거절
+            return self._send(400, b'{"error":"InvalidKey"}')
+        self.objects[key] = body
         self._send(200, b'{"Key":"ok"}')
 
     def do_GET(self):
@@ -55,7 +63,7 @@ def storage(monkeypatch):
     server = HTTPServer(("127.0.0.1", 0), FakeStorage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("SUPABASE_URL", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc.jwt.sig")
     monkeypatch.setenv("IEUM_DATA_BUCKET", "bucket")
     yield server
     server.shutdown()
@@ -74,6 +82,20 @@ def test_upload_then_download_roundtrip(storage, tmp_path):
     assert (dst / ss.MARKER).read_bytes() == b"events" and (dst / "01_참가자명단_E01.xlsx").read_bytes() == b"roster"
     assert not (dst / "folder").exists()
     assert ss.ensure_customer_data(dst) is False                                # 이미 있으면 다시 받지 않음
+
+
+def test_new_secret_key_and_korean_names(storage, tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_svc")
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / ss.MARKER).write_bytes(b"events")
+    (src / "00_자료설명서.docx").write_bytes(b"doc")
+    ss.upload(src)
+    assert all(k.isascii() for k in FakeStorage.objects)
+    assert sorted(ss.list_files()) == sorted([ss.MARKER, "00_자료설명서.docx"])
+    dst = tmp_path / "dst"
+    assert ss.ensure_customer_data(dst) is True
+    assert (dst / "00_자료설명서.docx").read_bytes() == b"doc"
 
 
 def test_missing_marker_and_bad_key_are_explained(storage, tmp_path, monkeypatch):

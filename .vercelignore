@@ -4,4 +4,7 @@ var/
 reports/
 .venv/
 web/node_modules/
+web/dist/
 .env
+.env.*
+.vercel/
