@@ -22,8 +22,7 @@ export default function Onsite() {
 
   return (
     <>
-      <PageHeader eyebrow="운영" title="현장 운영"
-        description="신청은 기존 신청 시스템이 받고, 명단이 들어오면 이 시스템이 참가자별 입장 QR을 발급해 돌려줍니다(참가 확정 메일에 포함). 입구에서 스캔하면 출석이 기록되고, 필요하면 같은 화면에서 대화 메모를 남깁니다." />
+      <PageHeader eyebrow="운영" title="현장 운영" description="행사 참가자를 체크인하고 현장 메모와 후속 연락을 확인합니다." />
       {!current ? <div className="card"><Empty title="신청을 받는 행사가 없습니다" icon={<CalendarClock size={18} />} /></div>
         : <EventPanel key={current.id} event={current} others={events} onSelect={setSelected} />}
     </>
@@ -31,7 +30,7 @@ export default function Onsite() {
 }
 
 function EventPanel({ event, others, onSelect }: { event: EventSummary; others: EventSummary[]; onSelect: (id: string) => void }) {
-  const { data } = useApi<Detail>(`/api/onsite/${event.id}`);
+  const { data, error } = useApi<Detail>(`/api/onsite/${event.id}`);
   const { asOf, setAsOf } = useAsOf();
   const nav = useNavigate();
   const toast = useToast();
@@ -40,54 +39,63 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
 
   return (
     <>
-      <div className="card px-5 py-4 mb-4 flex items-center gap-4">
+      <div className="card mb-4 flex flex-wrap items-end justify-between gap-4 p-4 sm:p-5">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-[15px] font-semibold">{event.name}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold">{event.name}</h2>
             {event.demo && <Badge>데모 행사</Badge>}
-            {others.length > 1 && (
-              <select className="input h-7 text-xs ml-2" value={event.id} onChange={(e) => onSelect(e.target.value)}>
-                {others.map((o) => <option key={o.id} value={o.id}>{o.id} · {o.name}</option>)}
-              </select>
-            )}
           </div>
-          <div className="text-xs text-ink-3 mt-0.5 num">{event.id} · {fmtDate(event.date, true)} · {event.type}</div>
+          <div className="mt-1 text-xs text-ink-2 num">{event.id} · {fmtDate(event.date, true)} · {event.type}</div>
+          {others.length > 1 && (
+            <select aria-label="현장 행사 선택" className="input mt-3 min-h-11 max-w-full text-sm" value={event.id} onChange={(e) => onSelect(e.target.value)}>
+              {others.map((o) => <option key={o.id} value={o.id}>{o.id} · {o.name}</option>)}
+            </select>
+          )}
         </div>
-        {asOf !== event.date && (
-          <button className="btn-ghost text-xs" onClick={() => { setAsOf(event.date); toast(`기준일을 행사일(${fmtDate(event.date)})로 맞췄습니다`); }}>
-            <CalendarClock size={14} />기준일을 행사일로
-          </button>
-        )}
-        <button className="btn-primary" onClick={() => nav(`/checkin/${event.id}`)}><QrCode size={14} />체크인 화면</button>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <button className="btn-primary min-h-11 grow gap-2 px-4 sm:grow-0" onClick={() => nav(`/checkin/${event.id}`)}><QrCode size={16} aria-hidden="true" />체크인 화면</button>
+          {asOf !== event.date && (
+            <button className="btn-ghost min-h-11 grow gap-2 text-xs sm:grow-0" onClick={() => { setAsOf(event.date); toast(`기준일을 행사일(${fmtDate(event.date)})로 맞췄습니다`); }}>
+              <CalendarClock size={16} aria-hidden="true" />기준일을 행사일로
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="card px-5 py-3.5 mb-4 flex items-center gap-4">
-        <span className="w-8 h-8 rounded-lg bg-brand-50 text-brand flex items-center justify-center shrink-0"><RefreshCw size={15} /></span>
-        <div className="flex-1 min-w-0 text-sm">
-          <div className="font-medium">신청 시스템 연동 <span className="text-2xs text-ink-3 font-normal ml-1">기존 신청 어드민 → 이 시스템 (트리거)</span></div>
-          <div className="text-xs text-ink-3 mt-0.5 num">
+      <div className="card mb-4 flex flex-wrap items-center gap-3 p-4 sm:px-5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-2"><RefreshCw size={16} aria-hidden="true" /></span>
+        <div className="min-w-[12rem] flex-1 text-sm">
+          <div className="font-medium">신청 시스템 연동</div>
+          <div className="mt-1 break-words text-xs text-ink-2 num">
             {event.last_sync ? `마지막 수신 ${fmtDate(event.last_sync.received_at)} ${event.last_sync.received_at.slice(11, 16)} · ${event.last_sync.received}명 (신규 ${event.last_sync.created} · 갱신 ${event.last_sync.updated}) · ${event.last_sync.source}`
-              : "아직 받은 명단이 없습니다"} · 받는 즉시 참가자별 입장 코드와 QR 주소를 돌려줍니다
+              : "아직 받은 명단이 없습니다."}
           </div>
         </div>
-        <button className="btn-secondary" onClick={() => act.mutateAsync({ path: `/api/integrations/demo/${event.id}` })
-          .then((r: any) => toast(`신청 명단 ${r.received}명 수신 · 신규 ${r.created} · 갱신 ${r.updated}`))}><RefreshCw size={14} />명단 다시 받기 (데모)</button>
+        <button className="btn-secondary min-h-11 w-full gap-2 sm:w-auto" disabled={act.isPending}
+          onClick={() => act.mutate({ path: `/api/integrations/demo/${event.id}` }, {
+            onSuccess: (result) => {
+              const { received, created, updated } = result as { received: number; created: number; updated: number };
+              toast(`신청 명단 ${received}명 수신 · 신규 ${created} · 갱신 ${updated}`);
+            },
+            onError: () => toast("신청 명단을 받지 못했습니다. 다시 시도해 주세요.", "bad"),
+          })}><RefreshCw size={16} aria-hidden="true" />{act.isPending ? "명단 받는 중" : "명단 다시 받기 (데모)"}</button>
       </div>
 
-      <div className="grid grid-cols-4 gap-3 mb-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="신청" value={event.registered} unit="명" />
         <Metric label="입장" value={event.checked_in} unit="명" hint={event.registered ? <span className="num">신청 대비 {Math.round((event.checked_in / event.registered) * 100)}%</span> : undefined} />
         <Metric label="현장 메모" value={event.notes} unit="건" />
         <Metric label="후속 연락 약속" value={event.follow_ups} unit="건" hint="영업 담당에게 바로 전달됨" />
       </div>
 
-      <div className="mb-4"><Segmented<"attendees" | "invites"> value={tab} onChange={setTab} options={[
+      <div className="mb-4 [&_button]:min-h-11"><Segmented<"attendees" | "invites"> value={tab} onChange={setTab} options={[
         { value: "attendees", label: "참가자 · 현장 메모" }, { value: "invites", label: "초대 추천" }]} /></div>
 
       {tab === "invites" ? <Invites eventId={event.id} /> : (
-      <div className="grid grid-cols-[1fr_380px] gap-4 items-start">
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
         <Card title="참가자" description="신청 순 · 입장하면 시각이 표시됩니다" pad={false}>
-          {!data ? <Loading /> : data.attendees.length === 0 ? <Empty title="아직 신청자가 없습니다">신청 링크를 행사 안내에 넣어 주세요.</Empty> : (
+          {error ? <ErrorNote error={error} /> : !data ? <Loading /> : data.attendees.length === 0 ? <Empty title="아직 신청자가 없습니다">신청 링크를 행사 안내에 넣어 주세요.</Empty> : (
+            <div className="overflow-x-auto" role="region" aria-label="행사 참가자 표" tabIndex={0}>
             <table className="w-full">
               <thead><tr><th className="th">참가자</th><th className="th">직무</th><th className="th">리드 점수</th><th className="th">입장</th><th className="th text-right">메모</th></tr></thead>
               <tbody>{data.attendees.map((a) => (
@@ -100,19 +108,20 @@ function EventPanel({ event, others, onSelect }: { event: EventSummary; others: 
                   <td className="td text-xs text-ink-2">{a.role_label}</td>
                   <td className="td"><ScoreBar score={a.score} compact /></td>
                   <td className="td">{a.checked_in_at ? <span className="text-xs text-good num">{a.checked_in_at.slice(11, 16)} 입장</span>
-                    : <a href={`/ticket/${a.token}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-ink-3 num hover:text-brand">코드 {a.code} · QR</a>}</td>
+                    : <a href={`/ticket/${a.token}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex min-h-11 items-center text-xs text-ink-2 num hover:text-brand">코드 {a.code} · QR</a>}</td>
                   <td className="td text-right num text-xs">{a.notes || <span className="text-ink-4">-</span>}</td>
                 </tr>))}</tbody>
             </table>
+            </div>
           )}
         </Card>
         <Card title="현장 메모" description="최근 것부터">
-          {!data || data.notes.length === 0 ? <div className="text-xs text-ink-3 py-6 text-center">체크인 화면에서 남긴 메모가 여기에 모입니다.</div> : (
+          {error ? <ErrorNote error={error} /> : !data ? <Loading /> : data.notes.length === 0 ? <div className="py-6 text-center text-xs text-ink-2">체크인 화면에서 남긴 메모가 여기에 모입니다.</div> : (
             <ul className="space-y-3">
               {data.notes.map((n) => (
                 <li key={n.id} className="text-sm">
-                  <div className="flex items-center gap-1.5"><StickyNote size={12} className="text-ink-3" /><span className="font-medium">{n.name}</span>
-                    {n.follow_up && <Badge tone="dark">후속 연락 약속</Badge>}<span className="ml-auto text-2xs text-ink-3 num">{n.staff} · {fmtDate(n.created_at)}</span></div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><StickyNote size={12} className="text-ink-2" aria-hidden="true" /><span className="font-medium">{n.name}</span>
+                    {n.follow_up && <Badge tone="dark">후속 연락 약속</Badge>}<span className="ml-auto text-2xs text-ink-2 num">{n.staff} · {fmtDate(n.created_at)}</span></div>
                   <div className="text-xs text-ink-2 mt-1 leading-5">{n.note}</div>
                 </li>
               ))}

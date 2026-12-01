@@ -9,9 +9,9 @@ export function PageHeader({ title, description, actions, eyebrow }: {
   return (
     <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
       <div className="min-w-0">
-        {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
-        <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">{title}</h1>
-        {description && <p className="mt-1.5 text-sm text-ink-2 max-w-3xl">{description}</p>}
+        {eyebrow && <div className="mb-2 text-xs font-medium text-ink-3">{eyebrow}</div>}
+        <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] sm:text-[28px]">{title}</h1>
+        {description && <p className="mt-2 max-w-3xl text-base leading-6 text-ink-2">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </div>
@@ -79,32 +79,36 @@ export function MetricGroup({ title, scope, children, cols }: { title: string; s
 }
 
 /** 목표가 있는 지표: 큰 숫자는 현재 실적, 목표는 막대 위 눈금과 상태 문장으로 따로 보여 줍니다. */
-export function TargetMetric({ eyebrow, label, definition, value, progress, target, targetLabel, gapText, detail }: {
+export function TargetMetric({ eyebrow, label, definition, value, progress, target, targetLabel, gapText, detail,
+  emphasis = false, hasData = true }: {
   eyebrow?: string; label: string; definition: string; value: string;
   progress: number; target: number; targetLabel: string; gapText: string; detail: ReactNode;
+  emphasis?: boolean; hasData?: boolean;
 }) {
   const met = progress >= target;
+  const tone = hasData ? (met ? "good" : "warn") : "neutral";
+  const progressColor = met ? (emphasis ? "bg-brand" : "bg-ink-3") : "bg-warn";
   return (
-    <div className="card px-5 py-4" title={definition}>
+    <div className={clsx("card", emphasis ? "border-brand-100 p-5 sm:p-6" : "px-5 py-4")} title={definition}>
       {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-      <div className="text-xs font-medium text-ink-2 flex items-center gap-1 min-w-0">
-        <span className="truncate">{label}</span><Info size={12} className="text-ink-4 shrink-0" />
+      <div className={clsx("flex min-w-0 items-center gap-1.5 font-medium text-ink-2", emphasis ? "text-base" : "text-xs")}>
+        <span>{label}</span><Info size={14} aria-hidden="true" className="shrink-0 text-ink-3" />
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="num text-[28px] leading-8 font-semibold tracking-[-0.03em]">{value}</span>
-        <Badge tone={met ? "good" : "warn"}>{met ? "목표 달성" : "목표 미달"}</Badge>
+      <div className={clsx("flex items-center justify-between gap-2", emphasis ? "mt-3" : "mt-2")}>
+        <span className={clsx("num font-semibold", emphasis ? "text-[44px] leading-[48px]" : "text-[28px] leading-8")}>{value}</span>
+        <Badge tone={tone}>{hasData ? (met ? "목표 달성" : "목표 미달") : "집계 전"}</Badge>
       </div>
-      <div className="relative mt-3 mb-1">
-        <div className="h-1.5 rounded-full bg-[#EDECE8] overflow-hidden">
-          <div className={clsx("h-full rounded-full", met ? "bg-good" : "bg-warn")} style={{ width: `${Math.min(100, progress)}%` }} />
+      <div aria-hidden="true" className="relative mb-2 mt-3">
+        <div className={clsx("overflow-hidden rounded-full bg-line", emphasis ? "h-2" : "h-1.5")}>
+          {hasData && <div className={clsx("h-full rounded-full", progressColor)} style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />}
         </div>
-        <div className="absolute -top-1 -bottom-1 w-[2px] rounded bg-ink" style={{ left: `calc(${Math.min(100, target)}% - 1px)` }} />
+        <div className="absolute -bottom-1 -top-1 w-0.5 rounded bg-ink" style={{ left: `clamp(0px, calc(${target}% - 1px), calc(100% - 2px))` }} />
       </div>
-      <div className="flex items-baseline justify-between gap-2 text-2xs">
-        <span className="text-ink-3 truncate">{detail}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
+        <span className="min-w-0 text-ink-3">{detail}</span>
         <span className="text-ink-2 shrink-0">목표 <b className="num font-semibold">{targetLabel}</b></span>
       </div>
-      <div className={clsx("mt-2 text-xs font-medium", met ? "text-good" : "text-warn")}>{gapText}</div>
+      <div className={clsx("mt-2 text-xs font-medium", hasData ? (met ? "text-good" : "text-warn") : "text-ink-3")}>{gapText}</div>
     </div>
   );
 }
@@ -147,8 +151,8 @@ export function Segmented<T extends string>({ value, onChange, options }: {
   return (
     <div className="inline-flex p-0.5 rounded-lg bg-[#EFEEEA] border border-line">
       {options.map((o) => (
-        <button key={o.value} onClick={() => onChange(o.value)}
-          className={clsx("h-7 px-3 rounded-md text-xs font-medium transition-all inline-flex items-center gap-1.5",
+        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
+          className={clsx("h-7 px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5",
             value === o.value ? "bg-white text-ink shadow-card" : "text-ink-3 hover:text-ink")}>
           {o.label}
           {o.count !== undefined && <span className={clsx("num", value === o.value ? "text-ink-3" : "text-ink-4")}>{o.count}</span>}

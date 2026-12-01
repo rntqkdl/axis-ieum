@@ -7,7 +7,7 @@ export default {
       fontSize: { "2xs": ["11px", "16px"], xs: ["12px", "17px"], sm: ["13px", "19px"], base: ["14px", "21px"] },
       colors: {
         canvas: "#F6F6F3",
-        ink: { DEFAULT: "#17181A", 2: "#4F5357", 3: "#83878C", 4: "#B4B7BB" },
+        ink: { DEFAULT: "#17181A", 2: "#4F5357", 3: "#626963", 4: "#7A827D" },
         line: { DEFAULT: "#E7E6E1", strong: "#D9D8D2" },
         brand: { DEFAULT: "#1D5F3A", 600: "#174D2F", 50: "#EEF4F0", 100: "#DCE9E0" },
         night: { DEFAULT: "#0E1612", 2: "#16211B", 3: "#22302A" },

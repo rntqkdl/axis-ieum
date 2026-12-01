@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
-import { ArrowLeft, Check, Lightbulb, PencilLine, Send, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, FileCheck2, PencilLine, Send, X } from "lucide-react";
 import { useAction, useApi, type Level, type MessageDetail, type MessageRow } from "../lib/api";
 import MailPreview from "../components/MailPreview";
 import {
-  Avatar, Badge, Callout, Empty, ErrorNote, LEVEL, LevelBadge, Loading, PageHeader, ScoreBar, Segmented, fmtDate, useToast,
+  Avatar, Badge, Callout, Empty, ErrorNote, LEVEL, LevelBadge, Loading, PageHeader, ScoreBar, fmtDate, useToast,
 } from "../components/ui";
 
 type Status = "pending" | "approved" | "sent";
@@ -32,6 +32,7 @@ export default function Review() {
   const focusAfterViewChange = useRef(false);
   const toast = useToast();
   const act = useAction();
+  const mutationPath = act.isPending ? act.variables?.path : undefined;
 
   const counts = useMemo(() => {
     const c = { all: rows?.length ?? 0, review: 0, block: 0, auto: 0 };
@@ -94,49 +95,56 @@ export default function Review() {
 
   return (
     <>
-      <PageHeader eyebrow="운영" title="검토함"
-        description="수신 동의와 발송 기준을 확인해 초안을 승인하거나 수정합니다. 이 데모에서는 승인된 메일의 발송 기록을 남깁니다."
+      <PageHeader title="검토함"
+        description="수신 동의와 발송 기준에 따라 메일 초안을 검토합니다. 이 데모에서는 승인된 메일의 발송 기록을 남깁니다."
         actions={<>
           {status === "pending" && counts.auto > 0 && (
-            <button className="btn-secondary" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/review/approve-auto${eventQuery ? `?${eventQuery}` : ""}` }, {
+            <button className="btn-secondary h-11 lg:h-8" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/review/approve-auto${eventQuery ? `?${eventQuery}` : ""}` }, {
               onSuccess: (result) => toast(`${(result as { approved: number }).approved}통을 자동 승인했습니다`),
               onError: (error) => toast(error.message, "bad"),
-            })}><Sparkles size={14} />{counts.auto}통 자동 승인</button>
+            })}><FileCheck2 size={15} aria-hidden="true" />{mutationPath?.startsWith("/api/review/approve-auto") ? "자동 승인 중…" : `${counts.auto}통 자동 승인`}</button>
           )}
           {status === "approved" && counts.all > 0 && (
-            <button className="btn-primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/review/send${eventQuery ? `?${eventQuery}` : ""}` }, {
+            <button className="btn-primary h-11 lg:h-8" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/review/send${eventQuery ? `?${eventQuery}` : ""}` }, {
               onSuccess: (result) => toast(`${(result as { sent: number }).sent}통의 발송 기록을 남겼습니다`),
               onError: (error) => toast(error.message, "bad"),
-            })}><Send size={14} />발송 기록 남기기 · <span className="num">{counts.all}통</span></button>
+            })}><Send size={15} aria-hidden="true" />{mutationPath?.startsWith("/api/review/send") ? "기록 남기는 중…" : <>발송 기록 남기기 · <span className="num">{counts.all}통</span></>}</button>
           )}
         </>} />
 
-      <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3 [&>div]:max-w-full [&>div]:flex-wrap [&_button]:px-2 sm:[&_button]:px-3">
-        <Segmented<Status> value={status} onChange={setStatus} options={[
-          { value: "pending", label: "승인 대기" }, { value: "approved", label: "승인됨" }, { value: "sent", label: "발송 기록" }]} />
+      <section aria-label="검토함 필터" className="mb-4 min-w-0 rounded-xl border border-line bg-white p-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <FilterButtons<Status> label="메일 처리 상태" value={status} onChange={setStatus} options={[
+            { value: "pending", label: "승인 대기" }, { value: "approved", label: "승인됨" }, { value: "sent", label: "발송 기록" }]} />
+          <select aria-label="행사 필터" className="input h-11 max-w-full text-xs lg:h-8" value={event} onChange={(e) => updateFilters({ event: e.target.value || null })}>
+            <option value="">모든 행사</option>
+            {meta?.events.map((e) => <option key={e.id} value={e.id}>{e.id} · {e.name}</option>)}
+          </select>
+          <div className="ml-auto hidden items-center gap-1.5 text-2xs text-ink-2 xl:flex">
+            <span className="kbd">J</span><span className="kbd">K</span> 이동
+            {status === "pending" && <><span className="kbd ml-1.5">A</span> 승인 <span className="kbd ml-1.5">E</span> 수정 <span className="kbd ml-1.5">S</span> 제외</>}
+          </div>
+        </div>
         {status === "pending" && (
-          <Segmented<ReviewLevel> value={level} onChange={setLevel} options={[
-            { value: "all", label: "전체", count: counts.all }, { value: "block", label: "수정 필요", count: counts.block },
-            { value: "review", label: "검토 필요", count: counts.review }, { value: "auto", label: "자동 승인", count: counts.auto }]} />
+          <div className="mt-3 border-t border-line pt-2">
+            <FilterButtons<ReviewLevel> label="검토 단계" value={level} onChange={setLevel} options={[
+              { value: "all", label: "전체", count: counts.all }, { value: "block", label: "수정 필요", count: counts.block },
+              { value: "review", label: "검토 필요", count: counts.review }, { value: "auto", label: "자동 승인", count: counts.auto }]} />
+          </div>
         )}
-        <select aria-label="행사 필터" className="input max-w-full text-xs" value={event} onChange={(e) => updateFilters({ event: e.target.value || null })}>
-          <option value="">모든 행사</option>
-          {meta?.events.map((e) => <option key={e.id} value={e.id}>{e.id} · {e.name}</option>)}
-        </select>
-        <div className="ml-auto hidden items-center gap-1.5 text-2xs text-ink-3 xl:flex">
-          <span className="kbd">J</span><span className="kbd">K</span> 이동 <span className="kbd ml-1.5">A</span> 승인
-          <span className="kbd ml-1.5">E</span> 수정 <span className="kbd ml-1.5">S</span> 제외
-        </div>
-      </div>
-      {finding && (
-        <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-2">
-          <span className="font-medium">검토 사유</span>
-          <button type="button" aria-label="검토 사유 필터 해제" onClick={() => updateFilters({ status: null, finding: null })}
-            className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left hover:bg-canvas">
-            <span className="min-w-0 break-words">{findingLabel || "선택한 사유"}</span><X size={13} className="shrink-0" />
-          </button>
-        </div>
-      )}
+        {filtered && (
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
+            {finding && (
+              <button type="button" aria-label="검토 사유 필터 해제" onClick={() => updateFilters({ status: null, finding: null })}
+                className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 text-left hover:border-brand/40 lg:min-h-8">
+                <span className="min-w-0 break-words">{findingLabel || "선택한 사유"}</span><X size={13} aria-hidden="true" className="shrink-0" />
+              </button>
+            )}
+            <button type="button" className="btn-ghost h-11 text-xs underline-offset-4 hover:underline lg:h-8"
+              onClick={() => updateFilters({ status: status === "pending" ? null : status, event: null, level: null, finding: null })}>필터 초기화</button>
+          </div>
+        )}
+      </section>
 
       {isLoading ? <Loading /> : error ? <div className="[overflow-wrap:anywhere]"><ErrorNote error={error} /></div> : list.length === 0 ? (
         <div className="card"><Empty title={filtered ? "조건에 맞는 메일이 없습니다" : status === "pending" ? "검토할 초안이 없습니다" : "해당하는 메일이 없습니다"}>
@@ -144,24 +152,26 @@ export default function Review() {
         </Empty></div>
       ) : (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(220px,0.7fr)_minmax(0,1fr)] xl:grid-cols-[minmax(240px,340px)_minmax(0,1fr)]">
-          <div className={clsx("card min-w-0 overflow-hidden", mobileDetail && "hidden lg:block")}>
-            <div className="px-4 h-10 flex items-center justify-between border-b border-line text-2xs text-ink-3">
-              <span className="num">{list.length}통</span><span>위험도 · 발송 예정일 순</span>
-            </div>
+          <section aria-label="검토 목록" className={clsx("card min-w-0 overflow-hidden", mobileDetail && "hidden lg:block")}>
+            <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-b border-line bg-canvas/60 px-4 py-2">
+              <h2 className="text-xs font-semibold">검토 목록 <span className="num ml-1 font-normal text-ink-2">{list.length}통</span></h2>
+              <span className="text-2xs text-ink-2">위험도 · 발송 예정일 순</span>
+            </header>
             <div className="scroll-thin lg:max-h-[max(300px,calc(100vh-260px))] lg:overflow-y-auto">
               {list.map((r) => (
                 <button key={r.id} ref={current?.id === r.id ? selectedRow : undefined} onClick={() => openMessage(r.id)}
                   aria-pressed={current?.id === r.id}
-                  className={clsx("w-full text-left px-4 py-3 border-b border-line/70 flex gap-3 transition-colors",
-                    current?.id === r.id ? "bg-brand-50/70 shadow-[inset_2px_0_0_#1D5F3A]" : "hover:bg-[#FAFAF8]")}>
+                  className={clsx("group flex min-h-11 w-full items-start gap-3 border-b border-l-[3px] border-b-line/70 py-3 pl-3 pr-4 text-left transition-colors last:border-b-0 focus-visible:outline-offset-[-3px]",
+                    current?.id === r.id ? "border-l-brand bg-brand-50/80" : "border-l-transparent hover:bg-canvas")}>
                   <Avatar name={r.name} size={30} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-sm truncate">{r.name}<span className="text-ink-3 font-normal ml-1.5 text-xs">{r.company}</span></span>
-                      <span className="num text-2xs text-ink-4 shrink-0">{r.event_id}</span>
+                      <span className="truncate text-sm font-semibold">{r.name}<span className="ml-1.5 text-xs font-normal text-ink-2">{r.company}</span></span>
+                      <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-3 group-aria-pressed:text-brand" />
                     </div>
-                    <div className="text-xs text-ink-3 truncate mt-0.5">{r.kind_label}</div>
-                    <div className="flex flex-wrap gap-1 mt-1.5">
+                    <div className="mt-0.5 truncate text-xs text-ink-2">{r.subject}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <span className="num mr-0.5 text-2xs text-ink-2">{r.event_id} · {r.kind_label}</span>
                       {status === "pending" && <LevelBadge level={r.level} />}
                       {r.findings.slice(0, 2).map((f) => <Badge key={f.code}>{f.label}</Badge>)}
                     </div>
@@ -169,14 +179,14 @@ export default function Review() {
                 </button>
               ))}
             </div>
-          </div>
+          </section>
           <div ref={detailPanel} className={clsx("min-w-0", !mobileDetail && "hidden lg:block")}>
-            <button ref={backButton} type="button" className="btn-secondary mb-3 lg:hidden" onClick={() => {
+            <button ref={backButton} type="button" className="btn-secondary mb-3 h-11 lg:hidden" onClick={() => {
               focusAfterViewChange.current = true;
               setMobileDetail(false);
             }}><ArrowLeft size={15} />검토 목록으로</button>
             {current && <Detail key={current.id} id={current.id} status={status} pending={act.isPending}
-              onAction={doAction} onMove={go} panel={detailPanel} />}
+              mutationPath={mutationPath} onAction={doAction} onMove={go} panel={detailPanel} />}
           </div>
         </div>
       )}
@@ -184,8 +194,24 @@ export default function Review() {
   );
 }
 
-function Detail({ id, status, pending, onAction, onMove, panel }: {
-  id: string; status: Status; pending: boolean; onAction: (id: string, action: MessageAction) => void;
+function FilterButtons<T extends string>({ label, value, onChange, options }: {
+  label: string; value: T; onChange: (value: T) => void; options: { value: T; label: string; count?: number }[];
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-canvas p-0.5">
+      {options.map((option) => (
+        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}
+          className={clsx("flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors lg:h-8 lg:px-3",
+            option.value === value ? "border-brand-100 bg-white text-brand" : "border-transparent text-ink-2 hover:bg-white hover:text-ink")}>
+          {option.label}{option.count !== undefined && <span className="num text-ink-2">{option.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Detail({ id, status, pending, mutationPath, onAction, onMove, panel }: {
+  id: string; status: Status; pending: boolean; mutationPath?: string; onAction: (id: string, action: MessageAction) => void;
   onMove: (direction: number) => void; panel: RefObject<HTMLDivElement>;
 }) {
   const { data: m, error, isLoading, refetch } = useApi<MessageDetail>(`/api/messages/${id}`, false);
@@ -216,7 +242,7 @@ function Detail({ id, status, pending, onAction, onMove, panel }: {
   if (error) return (
     <div className="card min-w-0 space-y-2 p-3 [overflow-wrap:anywhere]" role="alert">
       <ErrorNote error={error} />
-      <button type="button" className="btn-secondary" onClick={() => void refetch()}>다시 불러오기</button>
+      <button type="button" className="btn-secondary h-11 lg:h-8" onClick={() => void refetch()}>다시 불러오기</button>
     </div>
   );
   if (isLoading || !m) return <div className="card"><Loading /></div>;
@@ -227,11 +253,11 @@ function Detail({ id, status, pending, onAction, onMove, panel }: {
       <div className="card flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
         <Avatar name={p.name} size={40} />
         <div className="min-w-[min(140px,100%)] flex-1">
-          <button onClick={() => nav(`/contacts/${encodeURIComponent(p.email)}`)} className="text-[15px] font-semibold hover:underline underline-offset-2">{p.name}</button>
-          <div className="text-xs text-ink-3 mt-0.5">{p.company} · {p.title} · 참석 {p.attended}회</div>
+          <button onClick={() => nav(`/contacts/${encodeURIComponent(p.email)}`)} className="min-h-11 text-left text-[15px] font-semibold underline-offset-2 hover:underline lg:min-h-0">{p.name}</button>
+          <div className="mt-0.5 text-xs text-ink-2">{p.company} · {p.title} · 참석 {p.attended}회</div>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-x-5 gap-y-2">
-          <div><div className="text-2xs text-ink-3 mb-1">리드 점수 · {p.stage}</div><ScoreBar score={p.score} /></div>
+          <div><div className="mb-1 text-2xs text-ink-2">리드 점수 · {p.stage}</div><ScoreBar score={p.score} /></div>
           <Badge tone={p.consent ? "good" : "warn"}>{p.consent ? "수신 동의" : "수신 미동의"}</Badge>
         </div>
       </div>
@@ -243,14 +269,14 @@ function Detail({ id, status, pending, onAction, onMove, panel }: {
       )}
 
       <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(172px,210px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(180px,230px)]">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-3">
           {editing ? (
             <div className="card p-4 space-y-3">
-              <input aria-label="메일 제목" className="input w-full font-semibold" value={subject} onChange={(e) => setSubject(e.target.value)} />
+              <input aria-label="메일 제목" className="input h-11 w-full font-semibold lg:h-8" value={subject} onChange={(e) => setSubject(e.target.value)} />
               <textarea aria-label="메일 본문" className="input h-[360px] w-full resize-y py-3 font-sans leading-6 sm:h-[460px]" value={body} onChange={(e) => setBody(e.target.value)} />
               <div className="flex flex-wrap justify-end gap-2">
-                <button className="btn-ghost" disabled={save.isPending} onClick={() => { setEditing(false); setSubject(m.subject); setBody(m.body); }}>취소</button>
-                <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate({ path: `/api/messages/${id}`, body: { subject, body } }, {
+                <button className="btn-ghost h-11 lg:h-8" disabled={save.isPending} onClick={() => { setEditing(false); setSubject(m.subject); setBody(m.body); }}>취소</button>
+                <button className="btn-primary h-11 lg:h-8" disabled={save.isPending} onClick={() => save.mutate({ path: `/api/messages/${id}`, body: { subject, body } }, {
                   onSuccess: (result) => {
                     const { issues } = result as { issues: string[] };
                     setEditing(false);
@@ -263,17 +289,37 @@ function Detail({ id, status, pending, onAction, onMove, panel }: {
           ) : (
             <MailPreview subject={m.subject} body={m.body} to={`${p.name} <${p.email}>`} date={fmtDate(m.scheduled_on, true)} name={p.name} title={p.title} />
           )}
+          {status === "pending" && !editing && (
+            <div className="card p-3" role="group" aria-label="초안 작업">
+              <div className="flex flex-wrap gap-2">
+                <button className={clsx("h-11 min-w-[5.5rem] flex-1 lg:h-9", m.level === "block" ? "btn-secondary" : "btn-primary")}
+                  disabled={pending || m.level === "block"} onClick={() => onAction(id, "approve")}>
+                  <Check size={15} aria-hidden="true" />{mutationPath === `/api/messages/${id}/approve` ? "승인 중…" : "승인"}
+                </button>
+                <button className={clsx("h-11 min-w-[5.5rem] flex-1 lg:h-9", m.level === "block" ? "btn-primary" : "btn-secondary")}
+                  disabled={pending} onClick={() => setEditing(true)}><PencilLine size={14} aria-hidden="true" />수정</button>
+                <button className="btn-secondary h-11 min-w-[5.5rem] flex-1 lg:h-9" disabled={pending} onClick={() => onAction(id, "skip")}>
+                  <X size={14} aria-hidden="true" />{mutationPath === `/api/messages/${id}/skip` ? "제외 중…" : "제외"}
+                </button>
+              </div>
+              {m.level === "block" && <p className="mt-2 text-xs text-bad">기준 위반을 수정해야 승인할 수 있습니다.</p>}
+            </div>
+          )}
+          {status === "approved" && <button className="btn-secondary h-11 lg:h-9" disabled={pending} onClick={() => onAction(id, "reopen")}>
+            {mutationPath === `/api/messages/${id}/reopen` ? "되돌리는 중…" : "검토 대기로 되돌리기"}
+          </button>}
+          {status === "sent" && <div className="px-1 text-xs text-ink-2">발송 기록 {m.sent_at?.replace("T", " ") ?? fmtDate(m.scheduled_on, true)}</div>}
         </div>
 
         <div className="min-w-0 space-y-3">
           <div className="card p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold mb-3"><Lightbulb size={14} className="text-brand" />이렇게 쓴 이유</div>
-            {m.rationale.length === 0 ? <div className="text-xs text-ink-3">개인화 신호가 없어 감사와 자료 안내만 담았습니다.</div> : (
+            <h2 className="mb-3 text-xs font-semibold">이렇게 쓴 이유</h2>
+            {m.rationale.length === 0 ? <div className="text-xs text-ink-2">개인화 신호가 없어 감사와 자료 안내만 담았습니다.</div> : (
               <ul className="space-y-3">
                 {m.rationale.map((r, i) => (
                   <li key={i} className="text-xs">
                     <div className="font-medium text-ink">{r.title}</div>
-                    <div className="text-ink-3 mt-0.5 leading-4">{r.detail}</div>
+                    <div className="mt-0.5 leading-4 text-ink-2">{r.detail}</div>
                   </li>
                 ))}
               </ul>
@@ -281,24 +327,10 @@ function Detail({ id, status, pending, onAction, onMove, panel }: {
           </div>
           {p.interests.length > 0 && (
             <div className="card p-4">
-              <div className="text-xs font-semibold mb-2">관심 주제</div>
-              <div className="flex flex-wrap gap-1">{p.interests.map((t) => <Badge key={t} tone="brand">{t}</Badge>)}</div>
+              <h2 className="mb-2 text-xs font-semibold">관심 주제</h2>
+              <div className="flex flex-wrap gap-1">{p.interests.map((t) => <Badge key={t}>{t}</Badge>)}</div>
             </div>
           )}
-          {status === "pending" && !editing && (
-            <div className="card p-3 space-y-2 sticky top-20">
-              <button className="btn-primary w-full h-9" disabled={pending || m.level === "block"} onClick={() => onAction(id, "approve")}>
-                <Check size={15} />승인<span className="kbd ml-auto bg-white/15 border-white/20 text-white/80">A</span>
-              </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button className="btn-secondary" disabled={pending} onClick={() => setEditing(true)}><PencilLine size={14} />수정</button>
-                <button className="btn-secondary" disabled={pending} onClick={() => onAction(id, "skip")}><X size={14} />제외</button>
-              </div>
-              {m.level === "block" && <div className="text-2xs text-bad px-1">기준 위반을 수정해야 승인할 수 있습니다.</div>}
-            </div>
-          )}
-          {status === "approved" && <button className="btn-secondary w-full" disabled={pending} onClick={() => onAction(id, "reopen")}>검토 대기로 되돌리기</button>}
-          {status === "sent" && <div className="text-2xs text-ink-3 px-1">발송 기록 {m.sent_at?.replace("T", " ") ?? fmtDate(m.scheduled_on, true)}</div>}
         </div>
       </div>
     </div>
