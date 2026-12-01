@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import {
-  BarChart3, BookOpenText, CalendarRange, Inbox, LayoutDashboard, Network, QrCode, Search, ShieldCheck, Target, Users,
+  BarChart3, BookOpenText, CalendarRange, Inbox, LayoutDashboard, Menu, Network, QrCode, Search, ShieldCheck, Target, Users, X,
 } from "lucide-react";
 import { useApi, useAsOf } from "../lib/api";
 
@@ -31,12 +31,29 @@ export default function Layout() {
   const { data: meta } = useApi<Meta>("/api/meta", false);
   const { asOf, setAsOf } = useAsOf();
   const [q, setQ] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
   const nav = useNavigate();
+
+  useEffect(() => {
+    if (menuOpen) sidebar.current?.querySelector<HTMLAnchorElement>("a[aria-current='page'], a")?.focus();
+  }, [menuOpen]);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  }
 
   return (
     <div className="min-h-screen flex">
-      <aside className="w-[232px] shrink-0 bg-night text-[#C3CCC6] flex flex-col fixed inset-y-0 left-0 z-20">
-        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-white/[0.06]">
+      {menuOpen && <button type="button" tabIndex={-1} aria-label="메뉴 닫기" onClick={closeMenu}
+        className="fixed inset-0 z-20 bg-black/35 lg:hidden" />}
+      <aside id="site-sidebar" ref={sidebar}
+        onKeyDown={(e) => { if (e.key === "Escape" && menuOpen) closeMenu(); }}
+        className={clsx("w-[232px] max-w-[85vw] shrink-0 bg-night text-[#C3CCC6] flex-col fixed inset-y-0 left-0 z-30 lg:flex",
+          menuOpen ? "flex" : "hidden")}>
+        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-white/[0.06] shrink-0">
           <div className="w-7 h-7 rounded-lg bg-brand flex items-center justify-center">
             <svg width="16" height="16" viewBox="0 0 32 32"><path d="M8 16h15M17 9l7 7-7 7" stroke="white" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
@@ -44,8 +61,12 @@ export default function Layout() {
             <div className="text-white text-[13.5px] font-semibold tracking-[-0.01em]">이음러닝</div>
             <div className="text-2xs text-white/40">Event Follow-up</div>
           </div>
+          <button type="button" onClick={closeMenu} aria-label="메뉴 닫기"
+            className="ml-auto grid size-8 place-items-center rounded-md text-white hover:bg-white/10 lg:hidden">
+            <X size={17} aria-hidden="true" />
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav aria-label="주 메뉴" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {NAV.map((g) => (
             <div key={g.group}>
               <div className="px-2.5 mb-1.5 text-2xs font-semibold tracking-[0.08em] text-white/30">{g.group}</div>
@@ -53,7 +74,7 @@ export default function Layout() {
                 {g.items.map((it) => {
                   const count = it.badge ? meta?.badges[it.badge] : undefined;
                   return (
-                    <NavLink key={it.to} to={it.to} end={it.to === "/"}
+                    <NavLink key={it.to} to={it.to} end={it.to === "/"} onClick={() => setMenuOpen(false)}
                       className={({ isActive }) => clsx("flex items-center gap-2.5 h-8 px-2.5 rounded-md text-[13px] transition-colors",
                         isActive ? "bg-white/[0.09] text-white font-medium" : "hover:bg-white/[0.04] hover:text-white")}>
                       <span className="opacity-80">{it.icon}</span>
@@ -71,21 +92,25 @@ export default function Layout() {
         </div>
       </aside>
 
-      <div className="flex-1 ml-[232px] min-w-0">
-        <header className="h-14 sticky top-0 z-10 bg-canvas/85 backdrop-blur border-b border-line flex items-center gap-4 px-8">
-          <form className="relative w-80" onSubmit={(e) => { e.preventDefault(); nav(`/contacts?q=${encodeURIComponent(q)}`); }}>
+      <div className="flex-1 min-w-0 lg:ml-[232px]">
+        <header className="h-14 sticky top-0 z-10 bg-canvas/85 backdrop-blur border-b border-line flex items-center gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
+          <button ref={menuButton} type="button" aria-label="메뉴 열기" aria-expanded={menuOpen} aria-controls="site-sidebar"
+            onClick={() => setMenuOpen(true)} className="btn-secondary size-9 shrink-0 px-0 lg:hidden">
+            <Menu size={18} aria-hidden="true" />
+          </button>
+          <form className="relative w-80 min-w-0 flex-1 sm:flex-initial" onSubmit={(e) => { e.preventDefault(); nav(`/contacts?q=${encodeURIComponent(q)}`); }}>
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="연락처 검색 · 이름, 회사, 이메일"
+            <input aria-label="연락처 검색" value={q} onChange={(e) => setQ(e.target.value)} placeholder="연락처 검색"
               className="input w-full pl-8 bg-white/70" />
           </form>
-          <div className="flex-1" />
-          <label className="flex items-center gap-2 text-xs text-ink-3">
-            기준일
+          <div className="hidden flex-1 sm:block" />
+          <label className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
+            <span className="sr-only sm:not-sr-only">기준일</span>
             <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value || (meta?.as_of_default ?? asOf))}
-              className="input h-7 text-xs num w-[132px]" />
+              className="input h-8 w-[124px] px-2 text-xs num sm:w-[132px] sm:px-3" />
           </label>
         </header>
-        <main className="px-8 py-7 max-w-[1360px]">
+        <main className="px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 max-w-[1360px]">
           <Outlet />
         </main>
       </div>

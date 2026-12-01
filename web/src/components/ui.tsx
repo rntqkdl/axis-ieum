@@ -7,13 +7,13 @@ export function PageHeader({ title, description, actions, eyebrow }: {
   title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: string;
 }) {
   return (
-    <div className="flex items-end justify-between gap-6 mb-6">
+    <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
         <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">{title}</h1>
         {description && <p className="mt-1.5 text-sm text-ink-2 max-w-3xl">{description}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }
