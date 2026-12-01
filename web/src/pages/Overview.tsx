@@ -158,7 +158,7 @@ export default function Overview() {
                 {data.events.map((e) => (
                   <tr key={e.event_id} className="group relative transition-colors hover:bg-canvas focus-within:bg-brand-50">
                     <td className="td">
-                      <Link to={`/programs/${e.event_id}`} className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:text-brand group-hover:underline focus-visible:text-brand">
+                      <Link to={`/programs/${e.event_id}`} className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:text-info group-hover:underline focus-visible:text-info">
                         {e.name}
                       </Link>
                       <div className="text-2xs text-ink-3 num">{e.event_id} · {fmtDate(e.date)} · 참석 {e.attended}</div>

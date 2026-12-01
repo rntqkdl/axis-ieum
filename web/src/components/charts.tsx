@@ -1,4 +1,4 @@
-import { webLightTheme as theme } from "@fluentui/react-components";
+import { lightTheme as theme } from "../lib/theme";
 
 export function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (

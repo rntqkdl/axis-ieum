@@ -8,7 +8,7 @@ const TYPE_STYLE: Record<string, string> = {
   Contact: "bg-white border-line text-ink",
   Account: "bg-white border-line text-ink",
   Question: "bg-canvas border-line text-ink-2",
-  Topic: "bg-brand-50 border-brand-100 text-brand",
+  Topic: "bg-brand-50 border-brand-100 text-info",
   BuyingStage: "bg-night border-night text-white",
   Product: "bg-info-bg border-brand-100 text-info",
   BuyingRole: "bg-subtle border-line text-ink-2",

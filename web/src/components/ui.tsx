@@ -243,7 +243,7 @@ export function TierBadge({ tier, label }: { tier: number | null | undefined; la
 
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   return (
-    <div className="rounded-full bg-brand-50 text-brand font-semibold flex items-center justify-center shrink-0 ring-1 ring-brand-100"
+    <div className="rounded-full bg-brand-50 text-info font-semibold flex items-center justify-center shrink-0 ring-1 ring-brand-100"
       style={{ width: size, height: size, fontSize: size * 0.38 }}>{name.slice(0, 1)}</div>
   );
 }

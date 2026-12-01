@@ -1,11 +1,11 @@
 /** 온톨로지 그래프: 인스턴스(ABox) — 연락처 · 계정과 이를 해석하는 통제 어휘, 스키마(TBox) — 개념과 관계. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { webDarkTheme as dark, webLightTheme as light } from "@fluentui/react-components";
 import clsx from "clsx";
 import { forceCollide, forceLink, forceManyBody, forceRadial, forceSimulation, type SimulationNodeDatum } from "d3-force";
 import { ArrowUpRight, Network } from "lucide-react";
 import { useApi } from "../lib/api";
+import { darkTheme as dark, lightTheme as light } from "../lib/theme";
 import { Badge, PageHeader, Segmented } from "../components/ui";
 
 // ── 타입 ──────────────────────────────────────────────────────────────
