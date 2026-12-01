@@ -39,9 +39,9 @@ def main() -> int:
         checks.append(("모든 화면 열림", not errors))
 
         # 2: 검토함에서 포커스가 있는 위치에만 승인 단축키 적용
-        page.goto(f"{base}/review?level=auto")
+        page.goto(f"{base}/review?level=review")
         group = page.get_by_role("group", name="검토 단계")
-        expect(group.get_by_role("button", name=re.compile(r"^자동 승인"))).to_have_attribute("aria-pressed", "true")
+        expect(group.get_by_role("button", name=re.compile(r"^검토 필요"))).to_have_attribute("aria-pressed", "true")
         row = page.locator("[data-review-message]").first
         expect(row).to_be_visible()
         before = len(api(base, "/api/messages"))
@@ -53,7 +53,7 @@ def main() -> int:
         checks.append(("검토함 A 키 승인", len(api(base, "/api/messages")) == before - 1))
 
         # 3: 다른 초안을 열고 돌아와도 편집값이 남는지 확인
-        page.goto(f"{base}/review?level=auto")
+        page.goto(f"{base}/review?level=review")
         rows = page.locator("[data-review-message]")
         expect(rows.nth(1)).to_be_visible()
         first_id = rows.first.get_attribute("data-review-message")
@@ -61,22 +61,28 @@ def main() -> int:
         subject = page.get_by_role("textbox", name="메일 제목")
         subject.fill("브라우저 검증용 초안")
         rows.nth(1).click()
-        page.locator(f'[data-review-message="{first_id}"]').click()
+        first = page.locator(f'[data-review-message="{first_id}"]')
+        first.click()
         expect(subject).to_have_value("브라우저 검증용 초안")
         checks.append(("다른 초안으로 이동 후 편집 복구", True))
 
-        # 4: 모바일 리드 필터와 목록 복귀
+        # 4: 모바일 검토함과 리드 목록 복귀
         page.set_viewport_size({"width": 390, "height": 844})
-        page.goto(f"{base}/leads?view=overdue")
+        expect(page.get_by_role("region", name="검토함 필터")).to_be_hidden()
+        page.get_by_role("button", name="검토 목록으로").click()
+        expect(first).to_be_focused()
+        checks.append(("390px 검토 상세와 선택한 초안으로 복귀", True))
+
+        page.goto(f"{base}/leads?view=due-soon")
         view = page.get_by_role("group", name="리드 상태")
-        expect(view.get_by_role("button", name=re.compile(r"^기한 지남"))).to_have_attribute("aria-pressed", "true")
+        expect(view.get_by_role("button", name=re.compile(r"^2일 이내 마감"))).to_have_attribute("aria-pressed", "true")
         queue_row = page.get_by_role("region", name=re.compile(r"^리드 목록")).get_by_role("list").get_by_role("button").first
         queue_row.click()
         back = page.get_by_role("button", name="리드 목록으로")
         expect(back).to_be_focused()
         back.click()
         expect(queue_row).to_be_focused()
-        expect(page).to_have_url(re.compile(r"/leads\?view=overdue$"))
+        expect(page).to_have_url(re.compile(r"/leads\?view=due-soon$"))
         checks.append(("390px 리드 필터와 목록 복귀", True))
 
         # 5: 초대 추천 → 요청 초안
