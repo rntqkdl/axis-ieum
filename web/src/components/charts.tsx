@@ -27,9 +27,9 @@ export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Re
       {rows.map((r) => {
         const total = r.mix.explicit + r.mix.inferred + r.mix.generic;
         return (
-          <li key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
-            <div className="min-w-0"><p className="break-words text-sm font-semibold">{r.label}</p><p className="text-xs text-ink-3">{r.sub}</p></div>
-            <p className="num text-right text-xs">
+          <li key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-4 first:pt-0 last:pb-0">
+            <div className="min-w-0"><p className="break-words text-base font-semibold leading-6">{r.label}</p><p className="mt-0.5 text-xs text-ink-2">{r.sub}</p></div>
+            <p className="num text-right text-sm">
               <span className="font-semibold">{total ? `${Math.round((r.mix.explicit / total) * 100)}%` : "—"}</span>
               <span className="ml-1.5 text-ink-3">{total}통</span>
             </p>
@@ -40,7 +40,7 @@ export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Re
                 ))}
               </div>
             </div>
-            <p className="num col-span-2 flex flex-wrap gap-x-3 text-xs text-ink-3">
+            <p className="num col-span-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
               {MIX_KEYS.map((key) => <span key={key}>{MIX_LABELS[key]} {r.mix[key]}</span>)}
             </p>
           </li>
@@ -55,12 +55,12 @@ export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Re
 export function Funnel({ stages }: { stages: { label: string; count: number }[] }) {
   const top = stages[0]?.count ?? 0;
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {stages.map((s, i) => {
         const ratio = top ? (s.count / top) * 100 : 0;
         return (
-          <div key={s.label} className="grid grid-cols-[minmax(4rem,0.8fr)_minmax(0,1fr)_auto] items-center gap-3">
-            <div className="text-xs text-ink-2">{s.label}</div>
+          <div key={s.label} className="grid grid-cols-[minmax(4rem,0.8fr)_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
+            <div className="break-words text-sm leading-5 text-ink-2">{s.label}</div>
             <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-subtle">
               <div className={i === 0 ? "h-full rounded bg-brand-100" : "h-full rounded bg-brand"}
                 style={{ width: `${Math.min(100, ratio)}%` }} />
@@ -100,17 +100,23 @@ export function StackBar({ parts }: { parts: { label: string; value: number; col
 export function ShareCompare({ rows }: { rows: { label: string; a: number; b: number; aRaw: number; bRaw: number }[] }) {
   const max = Math.max(...rows.flatMap((r) => [r.a, r.b]), 1);
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-line">
       {rows.map((r) => {
         const gap = r.a - r.b;
         return (
-          <div key={r.label} className="grid grid-cols-[96px_1fr_64px] gap-3 items-center">
-            <div className="text-xs text-ink-2">{r.label}</div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2"><div aria-hidden="true" className="h-2 rounded-r" style={{ width: `${(r.a / max) * 100}%`, background: CONTENT_SHARE_COLORS.attendees }} /><span className="num whitespace-nowrap text-xs text-ink-3">{r.a}% · {r.aRaw}명</span></div>
-              <div className="flex items-center gap-2"><div aria-hidden="true" className="h-2 rounded-r" style={{ width: `${(r.b / max) * 100}%`, background: CONTENT_SHARE_COLORS.articles }} /><span className="num whitespace-nowrap text-xs text-ink-3">{r.b}% · {r.bRaw}편</span></div>
+          <div key={r.label} className="py-3 first:pt-0 last:pb-0">
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <p className="min-w-0 break-words text-sm font-semibold">{r.label}</p>
+              <p className={`num shrink-0 text-xs font-semibold ${gap > 10 ? "text-bad" : gap < -5 ? "text-info" : "text-ink-2"}`}>
+                <span className="sr-only">비중 차이 </span>{gap > 0 ? "+" : ""}{gap.toFixed(1)}%p
+              </p>
             </div>
-            <div className={`text-right num text-xs font-semibold ${gap > 10 ? "text-bad" : gap < -5 ? "text-info" : "text-ink-3"}`}>{gap > 0 ? "+" : ""}{gap.toFixed(1)}p</div>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-3 gap-y-1">
+              <div aria-hidden="true" className="h-1.5 rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${(r.a / max) * 100}%`, background: CONTENT_SHARE_COLORS.attendees }} /></div>
+              <p className="num whitespace-nowrap text-right text-xs text-ink-2"><span className="sr-only">참석자 </span>{r.a}% · {r.aRaw}명</p>
+              <div aria-hidden="true" className="h-1.5 rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${(r.b / max) * 100}%`, background: CONTENT_SHARE_COLORS.articles }} /></div>
+              <p className="num whitespace-nowrap text-right text-xs text-ink-2"><span className="sr-only">발행 글 </span>{r.b}% · {r.bRaw}편</p>
+            </div>
           </div>
         );
       })}

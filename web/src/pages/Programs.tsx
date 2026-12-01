@@ -84,23 +84,24 @@ export default function Programs() {
     <>
       <PageHeader title="행사 여정" description={`기준일 ${fmtDate(asOf, true)}`} />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] xl:gap-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,18rem)] xl:gap-7">
         <section aria-labelledby="programs-list" className="card min-w-0 overflow-hidden">
-          <div className="px-4 pt-4 sm:px-5 sm:pt-5">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <div className="space-y-3 px-4 pt-4 sm:px-6 sm:pt-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="programs-list" className="text-xl font-semibold">행사별 진행</h2>
               <span className="num text-sm text-ink-2" role="status">{events.length}건</span>
             </div>
-            <Input aria-label="행사 검색" placeholder="행사명, 번호, 유형으로 검색" value={query}
-              className="w-full max-w-80" contentBefore={<Search size={16} aria-hidden="true" />}
+            <Input aria-label="행사 검색" placeholder="행사명, 번호, 유형으로 검색" value={query} size="large"
+              className="min-h-11 w-full sm:max-w-sm" style={{ minWidth: 0 }} contentBefore={<Search size={18} aria-hidden="true" />}
               onChange={(_, change) => setFilter("q", change.value, true)} />
-            <TabList aria-label="행사 진행 상태" className="mt-2 flex-wrap" size="small" selectedValue={stage}
+            <TabList aria-label="행사 진행 상태" className="flex-wrap" selectedValue={stage}
               onTabSelect={(_, selection) => {
                 const next = STAGE_FILTERS.find(({ value }) => value === selection.value)?.value;
                 if (next) setFilter("stage", next === "all" ? null : next);
               }}>
               {STAGE_FILTERS.map(({ value, label }) => (
-                <Tab key={value} id={`program-stage-${value}`} aria-controls="programs-results" value={value}>
+                <Tab key={value} id={`program-stage-${value}`} aria-controls="programs-results" value={value}
+                  className="min-h-11 whitespace-nowrap">
                   {label} <span className="num ml-1 text-ink-2">{filterCounts.get(value) ?? 0}</span>
                 </Tab>
               ))}
@@ -136,14 +137,14 @@ export default function Programs() {
 
 function JourneyProtocol() {
   return (
-    <aside aria-labelledby="journey-protocol" className="card min-w-0 px-4 py-5 sm:px-5">
-      <h2 id="journey-protocol" className="mb-4 text-base font-semibold">표준 후속 여정</h2>
-      <ol className="ml-1 grid gap-y-4 border-l border-line pl-4">
+    <aside aria-labelledby="journey-protocol" className="card min-w-0 px-4 py-5 sm:px-6">
+      <h2 id="journey-protocol" className="mb-5 text-lg font-semibold">표준 후속 여정</h2>
+      <ol className="ml-1 grid gap-y-5 border-l border-line pl-4">
         {MILESTONES.map(({ day, title, steps }) => (
           <li key={day} className="relative min-w-0">
             <span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-ink-3 ring-4 ring-white" />
-            <h3 className="text-sm font-semibold"><span className="num mr-2 text-ink-2">{day}</span>{title}</h3>
-            <ul className="mt-1 space-y-1 text-xs leading-5 text-ink-2">
+            <h3 className="text-base font-semibold"><span className="num mr-2 text-ink-2">{day}</span>{title}</h3>
+            <ul className="mt-1 space-y-1 text-sm leading-relaxed text-ink-2">
               {steps.map(({ label, detail }) => (
                 <li key={detail}>{label && <span className="mr-1 font-medium text-ink">{label}</span>}{detail}</li>
               ))}
@@ -152,10 +153,10 @@ function JourneyProtocol() {
         ))}
       </ol>
       <Divider className="my-4" />
-      <h3 className="text-sm font-medium">병행 업무</h3>
-      <dl className="mt-2 grid gap-y-3">
+      <h3 className="text-base font-semibold">병행 업무</h3>
+      <dl className="mt-3 grid gap-y-3">
         {ONGOING.map(({ day, title, detail }) => (
-          <div key={day} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs leading-5">
+          <div key={day} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-sm leading-relaxed">
             <dt className="col-start-2 row-start-1 font-medium">{title}</dt>
             <dd className="num col-start-1 row-start-1 font-medium text-ink-2">{day}</dd>
             <dd className="col-start-2 text-ink-2">{detail}</dd>
@@ -179,23 +180,23 @@ function ProgramRow({ event, status, returnSearch }: { event: EventRow; status: 
 
   return (
     <Link to={`/programs/${event.event_id}`} state={{ programsSearch: returnSearch }}
-      className="group grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-3 px-4 py-4 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_1rem] 2xl:gap-x-5">
+      className="group grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-4 px-4 py-4 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-6 sm:py-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_1rem] 2xl:gap-x-5">
       <div className="min-w-0">
-        <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-2">
-          <span className="num">{event.event_id} · <time dateTime={event.date}>{fmtDate(event.date, true)}</time></span>
-          <span>{event.type}</span>
-        </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="min-w-0 break-words text-base font-semibold leading-6 group-hover:text-brand group-focus-visible:underline">{event.name}</h3>
+          <h3 className="min-w-0 break-keep text-lg font-semibold [overflow-wrap:anywhere] group-hover:text-brand group-focus-visible:underline">{event.name}</h3>
           <Badge tone={stage.tone} dot>{stage.label}</Badge>
         </div>
-        <p className="num mt-1 text-sm text-ink-2">신청 {event.applied}명 · 참석 {event.attended}명</p>
+        <div className="num mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-2">
+          <span>{event.event_id} · <time dateTime={event.date}>{fmtDate(event.date, true)}</time></span>
+          <span>{event.type}</span>
+          <span>신청 {event.applied}명 · 참석 {event.attended}명</span>
+        </div>
       </div>
-      <dl className="col-start-1 row-start-2 grid grid-cols-3 gap-x-2 gap-y-2.5 sm:grid-cols-5 2xl:col-start-2 2xl:row-start-1">
+      <dl className="col-span-2 row-start-2 grid grid-cols-3 gap-x-3 gap-y-3 sm:grid-cols-5 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1">
         {metrics.map(({ label, value, attention }) => (
           <div key={label} className="min-w-0">
-            <dt className="text-xs text-ink-2">{label}</dt>
-            <dd className={clsx("num mt-0.5 text-sm font-medium", attention && "font-semibold text-warn")}>{value}</dd>
+            <dt className="text-sm text-ink-2">{label}</dt>
+            <dd className={clsx("num mt-0.5 text-base font-medium", attention && "font-semibold text-warn")}>{value}</dd>
           </div>
         ))}
       </dl>

@@ -83,33 +83,36 @@ export default function ProgramDetail() {
 
   return (
     <>
-      <Link to={returnTo} className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink-2 underline-offset-4 hover:text-brand hover:underline sm:min-h-8">
+      <Link to={returnTo} className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-ink-2 underline-offset-4 hover:text-brand hover:underline">
         <ArrowLeft size={16} aria-hidden="true" />행사 여정
       </Link>
       <PageHeader title={data.name}
-        description={<span className="num">{data.event_id} · {data.type} · <time dateTime={data.date}>{fmtDate(data.date, true)}</time> · 신청 {data.applied}명 · 참석 {data.attended}명 · 설문 응답 {data.survey_responses}건</span>}
+        description={<span className="num flex flex-wrap gap-x-3 gap-y-0.5">
+          <span>{data.event_id} · {data.type} · <time dateTime={data.date}>{fmtDate(data.date, true)}</time></span>
+          <span>신청 {data.applied}명 · 참석 {data.attended}명 · 설문 응답 {data.survey_responses}건</span>
+        </span>}
         actions={<Badge tone={stage.tone} dot>{stage.label}</Badge>} />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] xl:gap-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,18rem)] xl:gap-7">
         <section aria-labelledby="event-journey" className="card min-w-0 overflow-hidden" aria-busy={act.isPending}>
-          <header className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-4 sm:px-5">
+          <header className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-5 sm:px-6">
             <h2 id="event-journey" className="text-xl font-semibold">여정 단계</h2>
             <span className={clsx("num text-sm", data.pending ? "font-medium text-warn" : "text-ink-2")}>검토 대기 {data.pending}통</span>
           </header>
           <Divider />
           <ol className="divide-y divide-line">
-            <li className="grid items-start sm:grid-cols-[7.5rem_minmax(0,1fr)]">
-              <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-4">
+            <li className="grid items-start sm:grid-cols-[7rem_minmax(0,1fr)]">
+              <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-5">
                 <h3 className="flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1">
-                  <span className="num text-base font-semibold">D0</span>
+                  <span className="num text-lg font-semibold">D0</span>
                   <time dateTime={data.date} className="num text-xs font-normal text-ink-2">{data.date}</time>
                 </h3>
               </div>
-              <div className="min-w-0 px-4 py-4 sm:px-5">
-                <h4 className="font-semibold">행사 종료 및 초안 만들기</h4>
+              <div className="min-w-0 px-4 py-5 sm:px-6">
+                <h4 className="text-base font-semibold">행사 종료 및 초안 만들기</h4>
                 <p className="mt-1 text-sm text-ink-2">신청 {data.applied}명 · 참석 {data.attended}명</p>
                 {!closed && (
-                  <Button appearance="primary" className="mt-3 min-h-11 sm:min-h-9" disabled={act.isPending} icon={<FilePlus2 size={16} aria-hidden="true" />}
+                  <Button appearance="primary" className="mt-3 min-h-11 w-full sm:w-auto" disabled={act.isPending} icon={<FilePlus2 size={16} aria-hidden="true" />}
                     onClick={() => run<{ saved: number }>(closePath, (result) => `초안 ${result.saved}통을 만들었습니다`)}>
                     {pendingPath === closePath ? "종료 처리 중…" : "행사 종료 처리"}
                   </Button>
@@ -120,37 +123,34 @@ export default function ProgramDetail() {
               const [day, ...timingParts] = when.split(" ");
               const timing = timingParts.join(" ").replace(/^· /, "");
               return (
-                <li key={when} className="grid items-start sm:grid-cols-[7.5rem_minmax(0,1fr)]">
-                  <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-4">
+                <li key={when} className="grid items-start sm:grid-cols-[7rem_minmax(0,1fr)]">
+                  <div className="border-b border-line bg-canvas px-4 py-3 sm:h-full sm:border-b-0 sm:border-r sm:py-5">
                     <h3 className="flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1">
-                      <span className="num text-base font-semibold">{day}</span>
+                      <span className="num text-lg font-semibold">{day}</span>
                       {timing && <span className="num text-xs font-normal text-ink-2">{timing}</span>}
                     </h3>
                   </div>
-                  <div className="min-w-0 px-4 py-2 sm:px-5">
-                    <ul className="divide-y divide-line">
-                      {steps.map((step) => <StepRow key={step.label} step={step} closed={closed} />)}
-                    </ul>
+                  <div className="min-w-0 px-4 py-1 sm:px-6">
                     {day === "D+1" && (needsReview || approvedWaiting > 0) && (
-                      <div className="border-t border-line py-3">
-                        <h4 className="text-sm font-semibold">행사 전체 메일 작업</h4>
-                        <p id="program-record-notice" className="num mt-1 text-xs text-ink-2">
+                      <div className="border-b border-line py-4">
+                        <h4 className="text-base font-semibold">행사 전체 메일 작업</h4>
+                        <p id="program-record-notice" className="num mt-1 text-sm text-ink-2">
                           검토 대기 {data.pending}통 · 여정 승인분 {approvedWaiting}통
                         </p>
-                        <div role="group" aria-label="행사 전체 메일 작업" className="mt-2 flex flex-wrap gap-2">
+                        <div role="group" aria-label="행사 전체 메일 작업" className="mt-3 grid gap-2 sm:flex sm:flex-wrap">
                           {needsReview && (
                             <>
-                              <Button as="a" appearance="primary" href={reviewPath} onClick={openReview} className="min-h-11 sm:min-h-9">
+                              <Button as="a" appearance="primary" href={reviewPath} onClick={openReview} className="min-h-11">
                                 검토함에서 보기
                               </Button>
-                              <Button className="min-h-11 sm:min-h-9" disabled={act.isPending} icon={<FileCheck2 size={16} aria-hidden="true" />}
+                              <Button className="min-h-11" disabled={act.isPending} icon={<FileCheck2 size={16} aria-hidden="true" />}
                                 onClick={() => run<{ approved: number }>(approvePath, (result) => `${result.approved}통 자동 승인`)}>
                                 {pendingPath === approvePath ? "자동 승인 중…" : "자동 승인 실행"}
                               </Button>
                             </>
                           )}
                           {approvedWaiting > 0 && (
-                            <Button appearance={needsReview || !closed ? "secondary" : "primary"} className="min-h-11 sm:min-h-9"
+                            <Button appearance={needsReview || !closed ? "secondary" : "primary"} className="min-h-11"
                               disabled={act.isPending} icon={<Send size={16} aria-hidden="true" />} aria-describedby="program-record-notice"
                               onClick={() => run<{ sent: number }>(sendPath, (result) => `${result.sent}통 발송 기록`)}>
                               {pendingPath === sendPath ? "기록 남기는 중…" : "승인분 발송 기록"}
@@ -160,8 +160,8 @@ export default function ProgramDetail() {
                       </div>
                     )}
                     {day === "D+14" && canScheduleFollowups && (
-                      <div className="border-t border-line py-3">
-                        <Button appearance={needsReview || approvedWaiting > 0 ? "secondary" : "primary"} className="min-h-11 sm:min-h-9"
+                      <div className="border-b border-line py-4">
+                        <Button appearance={needsReview || approvedWaiting > 0 ? "secondary" : "primary"} className="min-h-11 w-full sm:w-auto"
                           disabled={act.isPending} icon={<CalendarPlus size={16} aria-hidden="true" />}
                           onClick={() => run<{ saved: number; deferred: number }>(followupsPath,
                             (result) => `후속 글 ${result.saved}통 예약 (간격 조정 ${result.deferred})`)}>
@@ -169,6 +169,9 @@ export default function ProgramDetail() {
                         </Button>
                       </div>
                     )}
+                    <ul className="divide-y divide-line">
+                      {steps.map((step) => <StepRow key={step.label} step={step} closed={closed} />)}
+                    </ul>
                   </div>
                 </li>
               );
@@ -176,10 +179,10 @@ export default function ProgramDetail() {
           </ol>
         </section>
 
-        <aside aria-label="행사 요약" className="card min-w-0 overflow-hidden">
-          <section aria-labelledby="event-metrics" className="px-4 py-4 sm:px-5">
-            <h2 id="event-metrics" className="mb-3 text-base font-semibold">행사 지표</h2>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+        <aside aria-label="행사 요약" className="card grid min-w-0 overflow-hidden md:grid-cols-2 xl:grid-cols-1">
+          <section aria-labelledby="event-metrics" className="px-4 py-5 sm:px-6 md:border-r md:border-line xl:border-b xl:border-r-0">
+            <h2 id="event-metrics" className="mb-4 text-lg font-semibold">행사 지표</h2>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
               {metrics.map(({ label, value, hint, caution }) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-sm text-ink-2">{label}</dt>
@@ -189,9 +192,8 @@ export default function ProgramDetail() {
               ))}
             </dl>
           </section>
-          <Divider />
-          <section aria-labelledby="event-participants" className="px-4 py-4 sm:px-5">
-            <h2 id="event-participants" className="mb-3 text-base font-semibold">참가자 구성</h2>
+          <section aria-labelledby="event-participants" className="border-t border-line px-4 py-5 sm:px-6 md:border-t-0">
+            <h2 id="event-participants" className="mb-4 text-lg font-semibold">참가자 구성</h2>
             <dl className="divide-y divide-line">
               {participants.map(({ label, value, base }) => (
                 <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-2 py-3 first:pt-0 last:pb-0">
@@ -218,10 +220,10 @@ function StepRow({ step, closed }: { step: Step; closed: boolean }) {
     { label: "제외", count: step.skipped, color: "bg-ink-3" },
   ];
   return (
-    <li className="grid min-w-0 gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+    <li className="grid min-w-0 gap-x-5 gap-y-2.5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)]">
       <div className="min-w-0">
-        <h4 className="text-sm font-semibold">{step.label}</h4>
-        <p className="mt-0.5 text-xs leading-5 text-ink-2">{step.audience}</p>
+        <h4 className="text-base font-semibold">{step.label}</h4>
+        <p className="mt-0.5 text-sm text-ink-2">{step.audience}</p>
       </div>
       <div className="min-w-0">
         <p className="num text-sm font-medium">초안 {step.total}통</p>

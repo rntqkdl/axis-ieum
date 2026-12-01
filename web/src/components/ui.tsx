@@ -7,15 +7,14 @@ import clsx from "clsx";
 import { ArrowRight, CheckCircle2, Info, TriangleAlert } from "lucide-react";
 import type { Level } from "../lib/api";
 
-export function PageHeader({ title, description, actions, eyebrow }: {
-  title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: string;
+export function PageHeader({ title, description, actions }: {
+  title: string; description?: ReactNode; actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
-      <div className="min-w-0 sm:flex-[1_1_24rem]">
-        {eyebrow && <div className="mb-2 text-xs font-medium text-ink-3">{eyebrow}</div>}
-        <h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1.5 max-w-3xl text-sm text-ink-2">{description}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 lg:mb-8">
+      <div className="min-w-0 flex-[1_1_21rem]">
+        <h1 className="page-title">{title}</h1>
+        {description && <p className="mt-2 max-w-[50ch] text-sm text-ink-2 [overflow-wrap:anywhere] [word-break:keep-all]">{description}</p>}
       </div>
       {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -28,15 +27,15 @@ export function Card({ title, description, actions, children, className, pad = t
   return (
     <section className={clsx("card", className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-4 sm:px-5">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-5 sm:px-6 sm:pt-6">
           <div className="min-w-0 flex-1 basis-32">
-            {title && <h2 className="text-base font-semibold tracking-[-0.01em]">{title}</h2>}
-            {description && <p className="mt-1 text-xs text-ink-3">{description}</p>}
+            {title && <h2 className="section-title">{title}</h2>}
+            {description && <p className="mt-1 text-xs text-ink-3 [overflow-wrap:anywhere] [word-break:keep-all]">{description}</p>}
           </div>
           {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className={clsx(pad && "px-4 pb-4 sm:px-5 sm:pb-5", !title && !actions && pad && "pt-4 sm:pt-5")}>{children}</div>
+      <div className={clsx(pad && "px-4 pb-5 sm:px-6 sm:pb-6", !title && !actions && pad && "pt-5 sm:pt-6")}>{children}</div>
     </section>
   );
 }
@@ -153,7 +152,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
       className={clsx("inline-flex max-w-full flex-wrap items-center gap-1", className)}>
       {options.map((o) => (
         <ToggleButton key={o.value} type="button" checked={value === o.value} onClick={() => onChange(o.value)}
-          appearance="subtle" isAccessible className="whitespace-nowrap">
+          appearance="subtle" isAccessible className="!min-h-11 !min-w-0 max-w-full !whitespace-normal !text-left [word-break:keep-all] sm:!min-h-9">
           {o.label}
           {o.count !== undefined && <span className="num ml-1.5">{o.count}</span>}
         </ToggleButton>
@@ -180,10 +179,10 @@ export function QueuePanel({ title, count, caption, className, headingRef, child
   );
 }
 
-export function TableScroll({ label, children }: { label: string; children: ReactNode }) {
+export function TableScroll({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div role="region" aria-label={label} tabIndex={0}
-      className="max-w-full overflow-x-auto scroll-thin focus-visible:outline-offset-[-2px]">
+      className={clsx("max-w-full overflow-x-auto scroll-thin focus-visible:outline-offset-[-2px]", className)}>
       {children}
     </div>
   );

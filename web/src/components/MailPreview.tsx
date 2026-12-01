@@ -10,12 +10,12 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
   body.split("\n\n").forEach((para, i) => {
     const lines = para.split("\n");
     const article = (t: string, u: string, lead?: string) => (
-      <div key={i} className="mb-3.5">
+      <div key={i}>
         {lead && <p className="mb-2">{lead}</p>}
-        <div className="relative border-l-2 border-line-strong bg-canvas px-4 py-3">
+        <div className="min-w-0 border-l-2 border-line-strong bg-canvas px-3 py-3 sm:px-4">
           {annotate && <Tag>글 추천</Tag>}
-          <div className="text-sm font-semibold">{t.replace(/^· /, "")}</div>
-          <div className="mt-0.5 break-all text-xs text-info">{u.trim()}</div>
+          <div className="font-semibold">{t.replace(/^· /, "")}</div>
+          <div className="mt-1 break-all text-xs text-info">{u.trim()}</div>
         </div>
       </div>
     );
@@ -23,9 +23,9 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
     if (lines.length === 3 && lines[1].startsWith("· ") && URL_RE.test(lines[2].trim())) { blocks.push(article(lines[1], lines[2], lines[0])); return; }
     if (para.startsWith("행사 전에 남겨 주신")) {
       blocks.push(
-        <div key={i} className="relative mb-3.5 rounded-lg bg-brand-50 border-l-[3px] border-brand px-4 py-3">
+        <div key={i} className="rounded-r-md border-l-[3px] border-brand bg-brand-50 px-3 py-3 sm:px-4">
           {annotate && <Tag>{para.includes("담당자가 내용을 확인한 뒤") ? "영업 답변 예정" : "질문 답변"}</Tag>}
-          <p className="m-0">{para}</p>
+          <p>{para}</p>
         </div>);
       return;
     }
@@ -51,19 +51,21 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
 
   return (
     <section aria-label="메일 미리보기" className="bg-white">
-      <header className="border-b border-line bg-canvas px-4 py-4 sm:px-6">
-        <h3 className="break-words text-base font-semibold">{subject}</h3>
-        <div className="mt-1.5 grid grid-cols-[68px_1fr] gap-y-0.5 text-xs">
-          <span className="text-ink-3">받는 사람</span><span className="text-ink-2 truncate">{to}</span>
-          <span className="text-ink-3">보내는 사람</span><span className="text-ink-2">이음러닝 마케팅본부 한서윤</span>
-          <span className="text-ink-3">발송 예정</span><span className="text-ink-2 num">{date}</span>
-        </div>
+      <header className="border-b border-line bg-canvas px-4 py-5 sm:px-6 sm:py-6">
+        <h2 className="max-w-[55ch] break-keep text-lg font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-xl">{subject}</h2>
+        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-keep text-xs [overflow-wrap:anywhere]">
+          <dt className="text-ink-3">받는 사람</dt><dd className="text-ink-2">{to}</dd>
+          <dt className="text-ink-3">보내는 사람</dt><dd className="text-ink-2">이음러닝 마케팅본부 한서윤</dd>
+          <dt className="text-ink-3">발송 예정</dt><dd className="num text-ink-2">{date}</dd>
+        </dl>
       </header>
-      <div className="mail-body max-w-[72ch] px-4 py-5 text-sm leading-6 sm:px-6">{blocks}</div>
+      <div className="px-4 py-5 sm:px-6 sm:py-7">
+        <div className="max-w-[65ch] space-y-4 break-keep text-base leading-7 [overflow-wrap:anywhere]">{blocks}</div>
+      </div>
     </section>
   );
 }
 
 function Tag({ children }: { children: ReactNode }) {
-  return <span className="mb-1 block text-xs font-semibold text-ink-3">{children}</span>;
+  return <span className="mb-1 block text-xs font-medium text-ink-3">{children}</span>;
 }

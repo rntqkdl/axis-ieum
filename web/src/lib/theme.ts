@@ -20,5 +20,15 @@ const brand: BrandVariants = {
   160: "#EAF2FF",
 };
 
-export const lightTheme = createLightTheme(brand);
-export const darkTheme = createDarkTheme(brand);
+const typography = {
+  fontFamilyBase: '"Pretendard Variable", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif',
+  fontSizeBase200: "0.8125rem",
+  lineHeightBase200: "1.25rem",
+  fontSizeBase300: "0.9375rem",
+  lineHeightBase300: "1.4375rem",
+  fontSizeBase400: "1rem",
+  lineHeightBase400: "1.5625rem",
+};
+
+export const lightTheme = { ...createLightTheme(brand), ...typography };
+export const darkTheme = { ...createDarkTheme(brand), ...typography };

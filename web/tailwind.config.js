@@ -7,7 +7,7 @@ export default {
     extend: {
       fontFamily: { sans: theme.fontFamilyBase },
       fontSize: {
-        "2xs": [theme.fontSizeBase200, theme.lineHeightBase200],
+        "2xs": ["0.75rem", "1rem"],
         xs: [theme.fontSizeBase200, theme.lineHeightBase200],
         sm: [theme.fontSizeBase300, theme.lineHeightBase300],
         base: [theme.fontSizeBase400, theme.lineHeightBase400],

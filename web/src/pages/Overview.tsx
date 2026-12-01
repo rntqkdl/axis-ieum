@@ -80,17 +80,17 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader title="개요" description={`기준일 ${fmtDate(data.as_of, true)}`} />
+      <PageHeader title="개요" />
 
-      <div className="mb-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(17rem,1fr)] xl:gap-6">
+      <div className="mb-8 grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)] lg:gap-6">
         <section aria-labelledby="operations-desk" className="card min-w-0 overflow-hidden">
-          <div className="px-4 pt-4 sm:px-5 sm:pt-5">
-            <h2 id="operations-desk" className="text-xl font-semibold">지금 할 일</h2>
-            <TabList aria-label="업무 우선순위" className="mt-2 flex-wrap" selectedValue={deskView}
+          <div className="px-4 pt-5 sm:px-6 sm:pt-6">
+            <h2 id="operations-desk" className="text-lg font-semibold tracking-tight">지금 할 일</h2>
+            <TabList aria-label="업무 우선순위" className="mt-3 flex-wrap" selectedValue={deskView}
               onTabSelect={(_, selection) => setDeskView(selection.value as DeskView)}>
-              <Tab id="desk-tab-all" aria-controls="desk-work" value="all">전체</Tab>
-              <Tab id="desk-tab-urgent" aria-controls="desk-work" value="urgent">우선 처리</Tab>
-              <Tab id="desk-tab-routine" aria-controls="desk-work" value="routine">일반 작업</Tab>
+              <Tab id="desk-tab-all" aria-controls="desk-work" value="all" className="!min-h-11">전체</Tab>
+              <Tab id="desk-tab-urgent" aria-controls="desk-work" value="urgent" className="!min-h-11">우선 처리</Tab>
+              <Tab id="desk-tab-routine" aria-controls="desk-work" value="routine" className="!min-h-11">일반 작업</Tab>
             </TabList>
           </div>
           <Divider />
@@ -100,14 +100,14 @@ export default function Overview() {
               <div className="divide-y divide-line">
                 {attentionGroups.map(({ id, label, items }) => (
                   <section key={id} className="py-2">
-                    {deskView === "all" && <h3 className="px-4 py-1 text-xs font-medium text-ink-3 sm:px-5">{label}</h3>}
+                    {deskView === "all" && <h3 className="px-4 py-1 text-xs font-medium text-ink-3 sm:px-6">{label}</h3>}
                     <ul className="divide-y divide-line/60">
                       {items.map(({ id, Icon, tone, title, detail, quantity, to }) => (
                         <li key={id}>
-                          <Link to={to} className="group flex min-h-12 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-5">
+                          <Link to={to} className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-6">
                             <Icon size={18} aria-hidden="true" className={`shrink-0 ${ATTENTION_TONES[tone] ?? "text-ink-3"}`} />
                             <span className="min-w-0 flex-1">
-                              <span className="block break-words text-sm font-medium">{title}</span>
+                              <span className="block text-base font-medium [overflow-wrap:anywhere] [word-break:keep-all]">{title}</span>
                               {detail && <span className="block text-xs text-ink-3">{detail}</span>}
                             </span>
                             {quantity && <span className={`num shrink-0 whitespace-nowrap text-sm font-semibold ${ATTENTION_TONES[tone] ?? "text-ink"}`}>{quantity}</span>}
@@ -124,8 +124,8 @@ export default function Overview() {
         </section>
 
         <aside aria-labelledby="operations-brief" className="card min-w-0 overflow-hidden">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
-            <h2 id="operations-brief" className="text-base font-semibold">운영 요약</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pt-5 sm:px-6 sm:pt-6">
+            <h2 id="operations-brief" className="section-title">운영 요약</h2>
             <span className="text-xs text-ink-3">2026년 3분기 누적</span>
           </div>
           <TargetMetric contained={false} emphasis hasData={ns.base > 0} label="48시간 내 맞춤 연락률" value={ns.base ? `${nsPct}%` : "—"}
@@ -144,9 +144,12 @@ export default function Overview() {
       </div>
 
       <Card title="행사별 진행" pad={false}
-        className="mb-6 min-w-0 overflow-hidden">
-        {data.events.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-2">기준일까지 열린 행사가 없습니다.</p> : (
-          <TableScroll label="행사별 진행 표">
+        className="mb-8 min-w-0 overflow-hidden">
+        {data.events.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-2">기준일까지 열린 행사가 없습니다.</p> : <>
+          <ul className="divide-y divide-line border-t border-line lg:hidden">
+            {data.events.map((event) => <EventProgressRow key={event.event_id} event={event} />)}
+          </ul>
+          <TableScroll label="행사별 진행 표" className="hidden lg:block">
             <table className="w-full">
               <thead><tr>
                 <th scope="col" className="th">행사</th><th scope="col" className="th">상태</th><th scope="col" className="th text-right">첫 연락 일정</th>
@@ -179,10 +182,10 @@ export default function Overview() {
               </tbody>
             </table>
           </TableScroll>
-        )}
+        </>}
       </Card>
 
-      <div className="mb-6">
+      <div className="mb-8">
         <MetricGroup title="목표 대비" cols={2}>
           <TargetMetric contained={false} hasData={speed.events > 0} label="첫 연락 일정 준수"
             value={speed.events ? `${speed.on_target}/${speed.events}` : "—"} progress={speedPct} target={100}
@@ -252,5 +255,41 @@ export default function Overview() {
         </Card>
       </div>
     </>
+  );
+}
+
+function EventProgressRow({ event }: { event: EventRow }) {
+  const stage = STAGE[event.stage];
+  return (
+    <li>
+      <Link to={`/programs/${event.event_id}`} className="group block px-4 py-4 hover:bg-canvas focus-visible:outline-offset-[-2px] sm:px-6">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-semibold [overflow-wrap:anywhere] [word-break:keep-all] group-hover:text-info">{event.name}</h3>
+            <p className="num mt-0.5 text-xs text-ink-3">
+              {fmtDate(event.date)} · 참석 {event.attended}명 · 글 {event.articles}건 · 리드 {event.leads}명
+            </p>
+          </div>
+          <Badge tone={stage.tone} dot>{stage.label}</Badge>
+          <ChevronRight size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-3" />
+        </div>
+        <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+          <div className="flex gap-1.5">
+            <dt className="text-ink-3">첫 연락</dt>
+            <dd className={event.first_touch_on_target || event.first_touch_days === null ? "num font-medium" : "num font-semibold text-warn"}>
+              {event.first_touch_days === null ? "—" : `D+${event.first_touch_days}`}
+            </dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-ink-3">맞춤 비율</dt>
+            <dd className="num font-medium">{event.thanks_sent ? `${pct(event.explicit, event.thanks_sent)}%` : "—"}</dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-ink-3">검토 대기</dt>
+            <dd className={event.pending ? "num font-semibold text-warn" : "num"}>{event.pending}</dd>
+          </div>
+        </dl>
+      </Link>
+    </li>
   );
 }

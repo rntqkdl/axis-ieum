@@ -143,9 +143,9 @@ export default function Graph() {
           </div>
         } />
 
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22.5rem)]">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)] xl:gap-6">
         <section className="rounded-xl bg-night border border-night overflow-hidden shadow-card">
-          {!data || !view || !idx ? <div className="flex h-[440px] items-center justify-center text-sm text-white/70 sm:h-[640px]">그래프를 불러오는 중…</div>
+          {!data || !view || !idx ? <div className="flex h-[min(60vh,24rem)] items-center justify-center text-sm text-white/70 sm:h-[min(66vh,40rem)]">그래프를 불러오는 중…</div>
             : mode === "abox"
               ? <>
                   <InstanceGraph nodes={view.nodes} edges={view.edges} committee={COMMITTEE.has(preset)} labels={data.edge_labels} selected={selected} onSelect={setSelected} />
@@ -256,7 +256,7 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
           <span className="inline-flex items-center gap-1"><i className="w-2 h-2 rounded-full inline-block" style={{ background: MUTED }} />리드 아님</span></div>
       </div>
       <div className="absolute right-4 top-3 z-10 text-2xs text-white/35 tracking-wide pointer-events-none">드래그 이동 · 스크롤 확대 · 노드 클릭</div>
-      <svg viewBox={`${-half} ${-half * 0.78} ${half * 2} ${half * 1.56}`} className="block h-[440px] w-full touch-none select-none cursor-grab active:cursor-grabbing sm:h-[640px]"
+      <svg viewBox={`${-half} ${-half * 0.78} ${half * 2} ${half * 1.56}`} className="block h-[min(60vh,24rem)] w-full touch-none select-none cursor-grab active:cursor-grabbing sm:h-[min(66vh,40rem)]"
         {...pz.handlers} onClick={() => { if (!pz.moved()) onSelect(null); }}>
         <g transform={`translate(${pz.t.x} ${pz.t.y}) scale(${pz.t.k})`}>
           {[0.32, 0.5, 0.74, 1].map((f) => <circle key={f} r={f * R} fill="none" stroke="rgba(255,255,255,0.045)" strokeDasharray="2 5" />)}
@@ -323,13 +323,13 @@ function LegendRow({ color, label, shape, extra }: { color: string; label: strin
 
 function QueryBar({ preset, active, onPick, counts }: { preset: Preset; active: string; onPick: (k: string) => void; counts: string }) {
   return (
-    <div className="grid border-t border-white/10 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <div className="px-5 py-4">
-        <div className="text-2xs font-semibold tracking-[0.12em] text-white/35 mb-2.5">조회</div>
-        <div className="flex flex-wrap gap-1.5">
+    <div className="grid border-t border-white/10 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="min-w-0 px-4 py-4 sm:px-5">
+        <div className="mb-2.5 text-xs font-semibold text-white/75">조회</div>
+        <div className="flex flex-wrap gap-2">
           {PRESETS.map((p) => (
             <button key={p.key} type="button" aria-pressed={active === p.key} onClick={() => onPick(p.key)}
-              className={clsx("h-7 rounded-md border px-3 text-xs transition-colors",
+              className={clsx("min-h-11 rounded-md border px-3 text-xs transition-colors sm:min-h-9",
                 active === p.key ? "border-brand bg-brand/20 text-white" : "border-white/10 text-white/70 hover:border-white/25 hover:text-white")}>
               {p.label}
             </button>
@@ -337,7 +337,7 @@ function QueryBar({ preset, active, onPick, counts }: { preset: Preset; active: 
         </div>
         <div className="mt-3 text-xs text-white/55"><span className="num text-white/85 font-medium">{counts}</span> · {preset.desc}</div>
       </div>
-      <pre className="whitespace-pre-wrap border-l border-white/10 px-5 py-4 font-mono text-xs text-white/80">{preset.sparql}</pre>
+      <pre className="min-w-0 whitespace-pre-wrap border-t border-white/10 px-4 py-4 font-mono text-2xs text-white/80 [overflow-wrap:anywhere] sm:px-5 md:border-l md:border-t-0">{preset.sparql}</pre>
     </div>
   );
 }
@@ -465,7 +465,7 @@ function SchemaGraph({ data, selected, onSelect }: { data: GraphData; selected: 
   const counts = new Map<string, number>();
   data.nodes.forEach((n) => counts.set(n.cls, (counts.get(n.cls) ?? 0) + 1));
   return (
-    <svg viewBox="-530 -300 1060 660" className="w-full h-[760px] block" onClick={() => onSelect(null)}>
+    <svg viewBox="-530 -300 1060 660" className="block h-[min(65vh,26rem)] w-full sm:h-[min(72vh,44rem)]" onClick={() => onSelect(null)}>
       <defs>
         <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L8,4 L0,8 z" fill="rgba(255,255,255,0.45)" />
