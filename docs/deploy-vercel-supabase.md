@@ -10,6 +10,17 @@ Supabase Storage 비공개 버킷에 둡니다. 로컬과 Docker는 지금처럼
                                    └─ Supabase Storage    고객 데이터 14개 (비공개 버킷, 첫 요청 때 /tmp로 받음)
 ```
 
+## 팀 PR과 운영 배포
+
+운영 프로젝트는 [rntqkdl/axis-ieum](https://github.com/rntqkdl/axis-ieum)의 `main`을 추적합니다.
+
+1. 저장소 초대를 수락한 팀원은 최신 `main`에서 `feat/<작업명>` 브랜치를 만들어 올리고, `main`으로 PR을 엽니다.
+2. PR의 **Frontend build**와 **Backend checks**가 통과하면 변경을 검토합니다. 검사는 운영 비밀값 없이 진행하며, 백엔드 검사는 테스트용 SQLite와 가짜 Storage를 사용합니다.
+3. 저장소 소유자 `rntqkdl`이 GitHub에서 **Merge pull request**로 병합합니다. 팀원의 원본 커밋과 작성자 정보는 병합 이력에 보존됩니다.
+4. Vercel **Deployments**에서 해당 `main` 병합 커밋의 Production 배포가 **Ready**인지 확인한 뒤 [운영 주소](https://axis-ieum.vercel.app/)를 엽니다.
+
+팀 작업은 PR로 올리고 `main` 직접 푸시는 피합니다. 현재 비공개 저장소의 플랜에서는 이 규칙을 팀이 지킵니다. 운영 주소에는 Vercel 로그인이 필요합니다.
+
 ## 1. Supabase 준비 (한 번)
 
 1. 프로젝트를 만듭니다. 지역은 `Northeast Asia (Seoul)`.
@@ -26,7 +37,7 @@ SUPABASE_SERVICE_ROLE_KEY=<service_role 키>
 IEUM_DATA_BUCKET=ieum-customer
 ```
 
-5. 로컬에서 데이터 올리기와 데모 상태 만들기:
+5. 새 데모 DB에만 데이터를 초기화합니다. `make demo`는 기존 앱 테이블을 삭제합니다.
 
 ```bash
 .venv/bin/pip install -e ".[dev,supabase]"
@@ -39,10 +50,10 @@ make demo                                 # 테이블 생성 + 데모 상태를 
 
 ## 2. Vercel 배포
 
-1. Vercel에서 `gracechoek/axis-ieum` 저장소를 가져옵니다. Framework Preset은 `Other`. 나머지는 `vercel.json`이 정합니다.
-2. Environment Variables에 위 네 값을 넣습니다. LLM을 쓰려면 `ANTHROPIC_API_KEY` 등도 넣습니다.
-3. Deploy.
-4. **Settings > Deployment Protection > Vercel Authentication을 켭니다.** 화면에 가상 참가자 이름과 이메일이 보이므로 팀원만 보게 합니다.
+1. Vercel `axis-ieum` 프로젝트의 Git 저장소는 `rntqkdl/axis-ieum`, Production Branch Tracking은 `main`입니다. Framework Preset은 `Other`이고 빌드 설정은 `vercel.json`에서 관리합니다.
+2. 위 네 환경 변수는 Production의 서버용 Secret으로 저장합니다. 미리보기에서 API가 필요하면 별도 테스트 데이터와 자격 증명을 사용합니다.
+3. `main`이 업데이트되면 Vercel이 운영 배포를 자동으로 시작합니다.
+4. **Vercel Authentication의 All Deployments** 설정을 유지합니다. 화면에 가상 참가자 이름과 이메일이 표시됩니다.
 
 CLI로 올릴 때는 `.vercelignore`가 `data/customer/`와 `.env`를 빼 줍니다.
 
