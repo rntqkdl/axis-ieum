@@ -4,10 +4,10 @@
 
 @layer base {
   html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  body { @apply bg-canvas text-ink text-sm; font-feature-settings: "tnum" 0; letter-spacing: -0.003em; }
-  .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-  ::selection { background: #DCE9E0; }
-  *:focus-visible { outline: 2px solid #1D5F3A; outline-offset: 2px; }
+  body { @apply bg-canvas font-sans text-ink text-sm; }
+  .num { font-variant-numeric: tabular-nums; }
+  ::selection { @apply bg-brand-100 text-ink; }
+  *:focus-visible { outline: 2px solid var(--colorBrandStroke1); outline-offset: 2px; }
 }
 
 @layer components {
@@ -21,9 +21,9 @@
   .kbd { @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-line bg-canvas text-2xs text-ink-3 font-medium; }
   .th { @apply text-left text-xs font-medium text-ink-3 px-4 h-10 border-b border-line bg-canvas whitespace-nowrap; }
   .td { @apply px-4 py-2 h-12 border-b border-line/80 text-sm whitespace-nowrap; }
-  .row-hover { @apply hover:bg-[#FAFAF8] cursor-pointer transition-colors; }
+  .row-hover { @apply hover:bg-subtle cursor-pointer transition-colors; }
 }
 
 .mail-body p { margin: 0 0 14px; }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #DEDDD8; border-radius: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { @apply bg-line-strong rounded-lg; }

@@ -1,25 +1,27 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, Suspense, lazy, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import "./index.css";
 import { AsOfContext } from "./lib/api";
-import { ToastProvider } from "./components/ui";
+import { Loading, ToastProvider } from "./components/ui";
 import Layout from "./components/Layout";
 import Overview from "./pages/Overview";
-import Programs from "./pages/Programs";
-import ProgramDetail from "./pages/ProgramDetail";
-import Review from "./pages/Review";
-import Leads from "./pages/Leads";
-import Contacts from "./pages/Contacts";
-import ContactDetail from "./pages/ContactDetail";
-import Content from "./pages/Content";
-import Analytics from "./pages/Analytics";
-import Graph from "./pages/Graph";
-import Policies from "./pages/Policies";
-import Onsite from "./pages/Onsite";
-import Ticket from "./pages/Ticket";
-import CheckIn from "./pages/CheckIn";
+
+const Programs = lazy(() => import("./pages/Programs"));
+const ProgramDetail = lazy(() => import("./pages/ProgramDetail"));
+const Review = lazy(() => import("./pages/Review"));
+const Leads = lazy(() => import("./pages/Leads"));
+const Contacts = lazy(() => import("./pages/Contacts"));
+const ContactDetail = lazy(() => import("./pages/ContactDetail"));
+const Content = lazy(() => import("./pages/Content"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const Graph = lazy(() => import("./pages/Graph"));
+const Policies = lazy(() => import("./pages/Policies"));
+const Onsite = lazy(() => import("./pages/Onsite"));
+const Ticket = lazy(() => import("./pages/Ticket"));
+const CheckIn = lazy(() => import("./pages/CheckIn"));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false } } });
 
@@ -32,28 +34,32 @@ function App() {
   return (
     <AsOfContext.Provider value={{ asOf, setAsOf }}>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="ticket/:token" element={<Ticket />} />
-              <Route path="checkin/:eventId" element={<CheckIn />} />
-              <Route element={<Layout />}>
-                <Route index element={<Overview />} />
-                <Route path="programs" element={<Programs />} />
-                <Route path="programs/:id" element={<ProgramDetail />} />
-                <Route path="review" element={<Review />} />
-                <Route path="leads" element={<Leads />} />
-                <Route path="onsite" element={<Onsite />} />
-                <Route path="contacts" element={<Contacts />} />
-                <Route path="contacts/:email" element={<ContactDetail />} />
-                <Route path="content" element={<Content />} />
-                <Route path="analytics" element={<Analytics />} />
-                <Route path="graph" element={<Graph />} />
-                <Route path="policies" element={<Policies />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
-        </ToastProvider>
+        <FluentProvider theme={webLightTheme} className="min-h-screen">
+          <ToastProvider>
+            <BrowserRouter>
+              <Suspense fallback={<Loading label="화면을 여는 중" />}>
+                <Routes>
+                  <Route path="ticket/:token" element={<Ticket />} />
+                  <Route path="checkin/:eventId" element={<CheckIn />} />
+                  <Route element={<Layout />}>
+                    <Route index element={<Overview />} />
+                    <Route path="programs" element={<Programs />} />
+                    <Route path="programs/:id" element={<ProgramDetail />} />
+                    <Route path="review" element={<Review />} />
+                    <Route path="leads" element={<Leads />} />
+                    <Route path="onsite" element={<Onsite />} />
+                    <Route path="contacts" element={<Contacts />} />
+                    <Route path="contacts/:email" element={<ContactDetail />} />
+                    <Route path="content" element={<Content />} />
+                    <Route path="analytics" element={<Analytics />} />
+                    <Route path="graph" element={<Graph />} />
+                    <Route path="policies" element={<Policies />} />
+                  </Route>
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+          </ToastProvider>
+        </FluentProvider>
       </QueryClientProvider>
     </AsOfContext.Provider>
   );

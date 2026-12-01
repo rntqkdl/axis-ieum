@@ -1,6 +1,10 @@
-import { createContext, useCallback, useContext, useId, useState, type ReactNode, type Ref } from "react";
+import { createContext, useCallback, useContext, useId, type ReactNode, type Ref } from "react";
+import {
+  Badge as FluentBadge, MessageBar, MessageBarBody, MessageBarTitle, Spinner,
+  Toast, Toaster, ToastTitle, ToggleButton, useToastController, type BadgeProps,
+} from "@fluentui/react-components";
 import clsx from "clsx";
-import { ArrowRight, CheckCircle2, Info, Loader2, TriangleAlert, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, Info, TriangleAlert } from "lucide-react";
 import type { Level } from "../lib/api";
 
 export function PageHeader({ title, description, actions, eyebrow }: {
@@ -10,8 +14,8 @@ export function PageHeader({ title, description, actions, eyebrow }: {
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
       <div className="min-w-0 sm:flex-[1_1_24rem]">
         {eyebrow && <div className="mb-2 text-xs font-medium text-ink-3">{eyebrow}</div>}
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] sm:text-[30px]">{title}</h1>
-        {description && <p className="mt-2 max-w-3xl text-base leading-6 text-ink-2">{description}</p>}
+        <h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1.5 max-w-3xl text-sm text-ink-2">{description}</p>}
       </div>
       {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -53,7 +57,7 @@ export function Metric({ label, value, unit, target, met, hint, emphasis, contai
         <div className={clsx("mt-1.5 flex flex-wrap items-center gap-1.5 text-xs", emphasis ? "text-white/70" : "text-ink-3")}>
           {target !== undefined && (
             <span className={clsx("inline-flex items-center gap-1 font-medium",
-              met === undefined ? "" : met ? (emphasis ? "text-[#8FD3A8]" : "text-good") : (emphasis ? "text-[#F2B880]" : "text-warn"))}>
+              met === undefined ? "" : met ? (emphasis ? "text-good-bg" : "text-good") : (emphasis ? "text-warn-bg" : "text-warn"))}>
               {met !== undefined && (met ? <CheckCircle2 size={12} /> : <TriangleAlert size={12} />)}
               목표 <span className="num">{target}</span>
             </span>
@@ -114,25 +118,20 @@ export function TargetMetric({ eyebrow, label, definition, value, progress, targ
 }
 
 const TONES = {
-  neutral: "bg-canvas text-ink-2 ring-line",
-  brand: "bg-brand-50 text-brand ring-brand-100",
-  good: "bg-good-bg text-good ring-good/15",
-  warn: "bg-warn-bg text-warn ring-warn/15",
-  bad: "bg-bad-bg text-bad ring-bad/15",
-  info: "bg-info-bg text-info ring-info/15",
-  dark: "bg-night text-white ring-night",
-} as const;
+  neutral: "subtle", brand: "brand", good: "success", warn: "warning",
+  bad: "danger", info: "informative", dark: "important",
+} satisfies Record<string, BadgeProps["color"]>;
 export type Tone = keyof typeof TONES;
 
 export function Badge({ children, tone = "neutral", className, dot }: {
   children: ReactNode; tone?: Tone; className?: string; dot?: boolean;
 }) {
   return (
-    <span className={clsx("inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs font-medium ring-1 ring-inset",
-      TONES[tone], className)}>
-      {dot && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />}
+    <FluentBadge shape="rounded" color={TONES[tone]} appearance={tone === "dark" ? "filled" : "tint"}
+      className={clsx("whitespace-nowrap", className)}
+      icon={dot ? <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> : undefined}>
       {children}
-    </span>
+    </FluentBadge>
   );
 }
 
@@ -151,14 +150,13 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
 }) {
   return (
     <div role={label ? "group" : undefined} aria-label={label}
-      className={clsx("inline-flex max-w-full flex-wrap gap-0.5 border-b border-line", className)}>
+      className={clsx("inline-flex max-w-full flex-wrap items-center gap-1", className)}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={clsx("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors lg:min-h-10",
-            value === o.value ? "border-brand text-brand" : "border-transparent text-ink-3 hover:bg-white hover:text-ink")}>
+        <ToggleButton key={o.value} type="button" checked={value === o.value} onClick={() => onChange(o.value)}
+          appearance="subtle" isAccessible className="whitespace-nowrap">
           {o.label}
-          {o.count !== undefined && <span className={clsx("num", value === o.value ? "text-ink-3" : "text-ink-4")}>{o.count}</span>}
-        </button>
+          {o.count !== undefined && <span className="num ml-1.5">{o.count}</span>}
+        </ToggleButton>
       ))}
     </div>
   );
@@ -204,30 +202,32 @@ export function Empty({ title, children, icon }: { title: string; children?: Rea
 }
 
 export function Loading({ label = "불러오는 중" }: { label?: string }) {
-  return <div className="flex items-center gap-2 text-ink-3 text-sm py-16 justify-center"><Loader2 size={16} className="animate-spin" />{label}</div>;
+  return <div className="flex justify-center py-16"><Spinner label={label} size="small" /></div>;
 }
 
 export function ErrorNote({ error }: { error: unknown }) {
-  return <div className="card px-5 py-4 text-bad text-sm flex items-center gap-2"><XCircle size={16} />{String((error as Error)?.message ?? error)}</div>;
+  return <Callout tone="bad">{String((error as Error)?.message ?? error ?? "정보를 불러오지 못했습니다.")}</Callout>;
 }
 
+const MESSAGE_INTENT = { info: "info", warn: "warning", bad: "error", good: "success" } as const;
+
 export function Callout({ tone = "info", title, children }: { tone?: "info" | "warn" | "bad" | "good"; title?: ReactNode; children: ReactNode }) {
-  const Icon = tone === "good" ? CheckCircle2 : tone === "info" ? Info : TriangleAlert;
   return (
-    <div className={clsx("rounded-lg px-3.5 py-3 text-xs leading-5 flex gap-2.5",
-      { info: "bg-info-bg text-info", warn: "bg-warn-bg text-warn", bad: "bg-bad-bg text-bad", good: "bg-good-bg text-good" }[tone])}>
-      <Icon size={15} className="shrink-0 mt-[1px]" />
-      <div className="min-w-0">{title && <div className="font-semibold mb-0.5">{title}</div>}<div className="opacity-90">{children}</div></div>
-    </div>
+    <MessageBar intent={MESSAGE_INTENT[tone]} layout="multiline">
+      <MessageBarBody>
+        {title && <MessageBarTitle>{title}</MessageBarTitle>}
+        {children}
+      </MessageBarBody>
+    </MessageBar>
   );
 }
 
 export function ScoreBar({ score, compact }: { score: number; compact?: boolean }) {
-  const tone = score >= 55 ? "bg-brand" : score >= 35 ? "bg-[#6C9A7E]" : "bg-ink-4";
+  const tone = score >= 55 ? "bg-brand" : score >= 35 ? "bg-brand-100" : "bg-ink-4";
   return (
     <div className="flex items-center gap-2">
       <span className={clsx("num font-semibold", compact ? "text-xs w-6" : "text-sm w-7")}>{score}</span>
-      <div className={clsx("rounded-full bg-[#EDECE8] overflow-hidden", compact ? "w-14 h-1" : "w-20 h-1.5")}>
+      <div className={clsx("rounded-full bg-subtle overflow-hidden", compact ? "w-14 h-1" : "w-20 h-1.5")}>
         <div className={clsx("h-full rounded-full", tone)} style={{ width: `${Math.min(100, score)}%` }} />
       </div>
     </div>
@@ -237,10 +237,8 @@ export function ScoreBar({ score, compact }: { score: number; compact?: boolean 
 /** 고객 우선순위 P1~P5 (현장·메일 요청 > 설문 연락 희망 > 도입 긍정 > 구체적 질문 > 재참석·의사결정자). */
 export function TierBadge({ tier, label }: { tier: number | null | undefined; label?: string | null }) {
   if (!tier) return <span className="text-2xs text-ink-4">-</span>;
-  const tone = tier === 1 ? "bg-night text-white ring-night" : tier === 2 ? "bg-[#2B3A33] text-white ring-[#2B3A33]"
-    : tier === 3 ? "bg-brand-50 text-brand ring-brand-100" : "bg-canvas text-ink-2 ring-line";
-  return <span className={clsx("inline-flex items-center gap-1 h-5 px-1.5 rounded-md text-2xs font-semibold ring-1 ring-inset whitespace-nowrap", tone)}>
-    P{tier}{label && <span className="font-medium opacity-80">{label}</span>}</span>;
+  const tone = tier === 1 ? "brand" : "neutral";
+  return <Badge tone={tone}>P{tier}{label && <span className="ml-1">{label}</span>}</Badge>;
 }
 
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
@@ -262,23 +260,17 @@ export function LinkArrow({ children, onClick }: { children: ReactNode; onClick?
 const ToastCtx = createContext<(msg: string, tone?: "good" | "bad") => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<{ id: number; msg: string; tone: "good" | "bad" }[]>([]);
+  const toasterId = useId();
+  const { dispatchToast } = useToastController(toasterId);
   const push = useCallback((msg: string, tone: "good" | "bad" = "good") => {
-    const id = Date.now() + Math.random();
-    setItems((xs) => [...xs, { id, msg, tone }]);
-    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), 3200);
-  }, []);
+    dispatchToast(<Toast><ToastTitle>{msg}</ToastTitle></Toast>, {
+      intent: tone === "good" ? "success" : "error",
+    });
+  }, [dispatchToast]);
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div role="status" className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100%-2.5rem)] flex-col gap-2">
-        {items.map((t) => (
-          <div key={t.id} className="flex min-w-[min(16rem,100%)] items-center gap-2 rounded-lg bg-night px-4 py-2.5 text-sm text-white shadow-pop">
-            {t.tone === "good" ? <CheckCircle2 size={15} className="text-[#7FCB9B]" /> : <XCircle size={15} className="text-[#F29C93]" />}
-            {t.msg}
-          </div>
-        ))}
-      </div>
+      <Toaster toasterId={toasterId} position="bottom-end" limit={3} />
     </ToastCtx.Provider>
   );
 }

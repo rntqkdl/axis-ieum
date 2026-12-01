@@ -49,7 +49,7 @@ def main() -> int:
         checks.append(("검토 밖에서 승인 단축키 비활성", len(api(base, "/api/messages")) == before))
         page.get_by_role("button", name="승인", exact=True).wait_for()
         row.press("a")
-        expect(page.get_by_text("승인했습니다", exact=True)).to_be_visible()
+        expect(page.get_by_text("승인했습니다", exact=True).first).to_be_visible()
         checks.append(("검토함 A 키 승인", len(api(base, "/api/messages")) == before - 1))
 
         # 3: 다른 초안을 열고 돌아와도 편집값이 남는지 확인
@@ -60,9 +60,10 @@ def main() -> int:
         page.get_by_role("button", name="수정", exact=True).click()
         subject = page.get_by_role("textbox", name="메일 제목")
         subject.fill("브라우저 검증용 초안")
-        rows.nth(1).click()
         first = page.locator(f'[data-review-message="{first_id}"]')
-        first.click()
+        page.get_by_role("button", name="다음 메일", exact=True).click()
+        expect(first).to_have_attribute("aria-pressed", "false")
+        page.get_by_role("button", name="이전 메일", exact=True).click()
         expect(subject).to_have_value("브라우저 검증용 초안")
         checks.append(("다른 초안으로 이동 후 편집 복구", True))
 
@@ -106,7 +107,20 @@ def main() -> int:
         checks.append(("현장 약속 → P1 리드", any(l["priority"] == 1 and "현장에서 후속 연락 약속" in l["reasons"] for l in leads)))
         page.get_by_role("link", name="현장 운영", exact=True).click()
         expect(page).to_have_url(re.compile(r"/onsite\?event=E07$"))
+        search = page.get_by_label("참가자 검색")
+        search.fill("없는 참가자 검색 검증")
+        expect(page.get_by_text("검색 결과가 없습니다", exact=True)).to_be_visible()
         checks.append(("체크인에서 선택한 행사로 복귀", True))
+
+        # 7: 상태와 검색어가 행사 상세에서 돌아올 때 유지되는지 확인
+        page.evaluate("localStorage.setItem('ieum.asOf', '2026-09-30')")
+        page.goto(f"{base}/programs?stage=upcoming&q=E07")
+        expect(page.get_by_role("tab", name=re.compile(r"^예정"))).to_have_attribute("aria-selected", "true")
+        page.locator('main a[href="/programs/E07"]').click()
+        expect(page.get_by_role("button", name="행사 종료 처리")).to_be_visible()
+        page.get_by_role("main").get_by_role("link", name="행사 여정", exact=True).click()
+        expect(page).to_have_url(re.compile(r"/programs\?stage=upcoming&q=E07$"))
+        checks.append(("행사 목록 검색과 상태 복원", True))
         checks.append(("브라우저 오류 없음", not errors))
         browser.close()
 

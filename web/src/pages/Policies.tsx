@@ -1,13 +1,21 @@
+import { Button } from "@fluentui/react-components";
 import { useApi, type Finding } from "../lib/api";
 import { Badge, Card, ErrorNote, LEVEL, Loading, PageHeader, TableScroll } from "../components/ui";
 
 interface Data {
-  approval: Finding[] & { code: string }[];
+  approval: Finding[];
   frequency: { min_gap_days: number; capped_kinds: string[] };
   targets: { first_touch_days: number; north_star_pct: number; explicit_share_pct: number; survey_identified_pct: number };
   consent: { marketing_kinds: string[]; ops_only_for_non_consent: boolean };
-  scoring: { fit: { audience: Record<string, number> }; engagement: Record<string, any>; triggers: Record<string, string>; tiers: Record<string, string>;
-    stages: { key: string; label: string; min: number }[]; handoff_sla_days: number };
+  scoring: {
+    fit: { audience: Record<string, number> };
+    engagement: {
+      attended_once: number; repeat_attendance: number; asked_question: number; survey_responded: number;
+      adoption: Record<string, number>; account_peers: number;
+    };
+    triggers: Record<string, string>; tiers: Record<string, string>;
+    stages: { key: string; label: string; min: number }[]; handoff_sla_days: number;
+  };
   style: { banned_phrases: string[]; product_misuse: Record<string, string>; max_requests: number };
   integration: { fields: Record<string, string>; endpoint: string; returns: string };
   ontology: { version: number; reviewed: boolean; concepts: { name: string; schema: string; desc: string }[];
@@ -15,6 +23,14 @@ interface Data {
     topic_products: { topic: string; products: string[] }[]; question_stages: { id: string; question: string; stage: string | null }[];
     industries: { match: string[]; industry: string; sector: string }[] };
 }
+
+const sections = [
+  { id: "approval-policy", label: "승인 정책" },
+  { id: "scoring-policy", label: "리드 점수" },
+  { id: "outreach-policy", label: "연락 정책" },
+  { id: "integration-policy", label: "신청 연동" },
+  { id: "ontology-policy", label: "온톨로지" },
+];
 
 export default function Policies() {
   const { data, error, isLoading } = useApi<Data>("/api/policies", false);
@@ -25,76 +41,84 @@ export default function Policies() {
   return (
     <>
       <PageHeader title="정책" description="config/의 YAML 변경은 다음 실행부터 적용됩니다." />
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
-        <Card title="승인 정책" description="초안에 여러 위험 요인이 있으면 가장 높은 수준을 적용합니다." pad={false} className="xl:col-span-2">
-          <TableScroll label="승인 정책 표">
-          <table className="w-full min-w-[34rem]">
-            <thead><tr><th scope="col" className="th">위험 요인</th><th scope="col" className="th">처리</th><th scope="col" className="th">설명</th></tr></thead>
-            <tbody>
-              {data.approval.map((r) => (
-                <tr key={r.code}><td className="td font-medium">{r.label}</td><td className="td"><Badge tone={LEVEL[r.level].tone} dot>{LEVEL[r.level].label}</Badge></td>
-                  <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">{r.detail}</td></tr>
-              ))}
-              <tr><td className="td font-medium">위험 요인 없음</td><td className="td"><Badge tone="good" dot>자동 승인</Badge></td>
-                <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">기준 검사 통과, 검수된 답변, 본인 신호에 맞춘 개인화, 일반 리드</td></tr>
-            </tbody>
-          </table>
-          </TableScroll>
-        </Card>
+      <nav aria-label="정책 목차" className="mb-5 flex flex-wrap gap-1 border-y border-line py-1">
+        {sections.map(({ id, label }) => (
+          <Button key={id} as="a" href={`#${id}`} appearance="subtle" className="min-h-11">{label}</Button>
+        ))}
+      </nav>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div id="approval-policy" tabIndex={-1} className="min-w-0 scroll-mt-24 xl:col-span-2">
+          <Card title="승인 정책" description="초안에 여러 위험 요인이 있으면 가장 높은 수준을 적용합니다." pad={false}>
+            <TableScroll label="승인 정책 표">
+            <table className="w-full min-w-[34rem]">
+              <thead><tr><th scope="col" className="th">위험 요인</th><th scope="col" className="th">처리</th><th scope="col" className="th">설명</th></tr></thead>
+              <tbody>
+                {data.approval.map((r) => (
+                  <tr key={r.code}><td className="td font-medium">{r.label}</td><td className="td"><Badge tone={LEVEL[r.level].tone} dot>{LEVEL[r.level].label}</Badge></td>
+                    <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">{r.detail}</td></tr>
+                ))}
+                <tr><td className="td font-medium">위험 요인 없음</td><td className="td"><Badge tone="good" dot>자동 승인</Badge></td>
+                  <td className="td whitespace-normal py-3 text-sm leading-5 text-ink-2">기준 검사 통과, 검수된 답변, 본인 신호에 맞춘 개인화, 일반 리드</td></tr>
+              </tbody>
+            </table>
+            </TableScroll>
+          </Card>
+        </div>
 
-        <Card title="리드 점수 모델" description="고객 기준 우선순위(P1~P5)가 지켜지도록 정한 가중치입니다. 분기마다 실제 문의 결과로 보정합니다.">
-          <div className="grid min-w-0 gap-5 sm:grid-cols-2">
-            <div>
-              <h3 className="mb-2 text-sm font-semibold">적합도 · 직무</h3>
-              {Object.entries(data.scoring.fit.audience).map(([k, v]) => <Row key={k} k={k} v={`+${v}`} />)}
+        <div id="scoring-policy" tabIndex={-1} className="min-w-0 scroll-mt-24">
+          <Card title="리드 점수 모델" description="고객 기준 우선순위(P1~P5)가 지켜지도록 정한 가중치입니다. 분기마다 실제 문의 결과로 보정합니다.">
+            <div className="grid min-w-0 gap-5 sm:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">적합도 · 직무</h3>
+                {Object.entries(data.scoring.fit.audience).map(([k, v]) => <Row key={k} k={k} v={`+${v}`} />)}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">관여도</h3>
+                <Row k="행사 참석" v={`+${e.attended_once}`} />
+                <Row k="2회 이상 참석 (P5)" v={`+${e.repeat_attendance}`} />
+                <Row k="구체적 사전 질문 (P4)" v={`+${e.asked_question}`} />
+                <Row k="설문 응답" v={`+${e.survey_responded}`} />
+                {Object.entries(e.adoption).map(([k, v]) => <Row key={k} k={`도입 검토 ${k}`} v={`+${v}`} />)}
+                <Row k="같은 회사 참석자" v={`+${e.account_peers}`} />
+              </div>
             </div>
-            <div>
-              <h3 className="mb-2 text-sm font-semibold">관여도</h3>
-              <Row k="행사 참석" v={`+${e.attended_once}`} />
-              <Row k="2회 이상 참석 (P5)" v={`+${e.repeat_attendance}`} />
-              <Row k="구체적 사전 질문 (P4)" v={`+${e.asked_question}`} />
-              <Row k="설문 응답" v={`+${e.survey_responded}`} />
-              {Object.entries(e.adoption as Record<string, number>).map(([k, v]) => <Row key={k} k={`도입 검토: ${k}`} v={`+${v}`} />)}
-              <Row k="같은 회사 참석자" v={`+${e.account_peers}`} />
+            <div className="mt-5 grid min-w-0 gap-5 border-t border-line pt-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <h3 className="mb-2 text-sm font-semibold">우선순위 <span className="font-normal text-ink-2">· 고객 기준, 2026-11-29 통화</span></h3>
+                <div className="flex flex-wrap gap-2">{Object.entries(data.scoring.tiers).map(([k, v]) => <Badge key={k} tone={k === "1" ? "dark" : "neutral"} className="h-auto min-h-5 max-w-full whitespace-normal py-0.5">P{k} {v}</Badge>)}</div>
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">단계</h3>
+                {data.scoring.stages.map((s) => <Row key={s.key} k={s.label} v={`${s.min}점 이상`} />)}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">즉시 영업 전달</h3>
+                {Object.values(data.scoring.triggers).map((t) => <Row key={t} k={t} v="점수 무관" />)}
+                <Row k="연락 기한 (SLA)" v={`${data.scoring.handoff_sla_days}일`} />
+              </div>
             </div>
-          </div>
-          <div className="mt-5 grid min-w-0 gap-5 border-t border-line pt-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <h3 className="mb-2 text-sm font-semibold">우선순위 <span className="font-normal text-ink-2">· 고객 기준, 2026-11-29 통화</span></h3>
-              <div className="flex flex-wrap gap-2">{Object.entries(data.scoring.tiers).map(([k, v]) => <Badge key={k} tone={k === "1" ? "dark" : "neutral"} className="h-auto min-h-5 max-w-full whitespace-normal py-0.5">P{k} {v}</Badge>)}</div>
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-semibold">단계</h3>
-              {data.scoring.stages.map((s) => <Row key={s.key} k={s.label} v={`${s.min}점 이상`} />)}
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-semibold">즉시 영업 전달</h3>
-              {Object.values(data.scoring.triggers).map((t) => <Row key={t} k={t} v="점수 무관" />)}
-              <Row k="연락 기한 (SLA)" v={`${data.scoring.handoff_sla_days}일`} />
-            </div>
-          </div>
-        </Card>
+          </Card>
+        </div>
 
-        <div className="min-w-0 space-y-4">
-          <Card title="운영 목표">
+        <div id="outreach-policy" tabIndex={-1} className="min-w-0 scroll-mt-24">
+          <Card title="연락 정책">
+            <h3 className="mb-1 text-sm font-semibold">운영 목표</h3>
             <Row k="48시간 안에 본인 신호에 맞춘 연락을 받은 참석 건" v={`${data.targets.north_star_pct}%`} />
             <Row k="행사 후 첫 연락" v={`D+${data.targets.first_touch_days}`} />
             <Row k="본인 신호에 맞춘 메일 비율" v={`${data.targets.explicit_share_pct}%`} />
             <Row k="설문 식별률" v={`${data.targets.survey_identified_pct}%`} />
             <Row k="영업 연락 기한" v={`${data.scoring.handoff_sla_days}일`} />
-          </Card>
-          <Card title="발송 빈도" description="같은 사람이 짧은 간격으로 여러 통을 받지 않게 합니다.">
+            <h3 className="mb-1 mt-4 border-t border-line pt-4 text-sm font-semibold">발송 빈도</h3>
             <Row k="마케팅 메일 최소 간격" v={`${data.frequency.min_gap_days}일`} />
             <Row k="적용 대상" v="관심 주제 새 글 (D+14)" />
             <Row k="기준점에 포함" v="감사 메일, 자료 전달, 신청한 다음 행사의 감사 메일 예정일" />
-          </Card>
-          <Card title="수신 동의">
+            <h3 className="mb-1 mt-4 border-t border-line pt-4 text-sm font-semibold">수신 동의</h3>
             <Row k="수신 동의" v="감사 · 질문 답변 · 관심 글 · D+14 글 · 뉴스레터" />
             <Row k="수신 미동의" v="감사 · 발표 자료 · 설문 · 본인 질문에 대한 답" />
             <Row k="불참 + 미동의" v="보내지 않음" />
-          </Card>
-          <Card title="글쓰기 기준" description="06_글쓰기기준 · 발송 전 자동 검사">
-            <div className="flex flex-wrap gap-1.5 mb-3">{data.style.banned_phrases.map((p) => <Badge key={p} tone="bad">{p}</Badge>)}</div>
+            <h3 className="mb-2 mt-4 border-t border-line pt-4 text-sm font-semibold">글쓰기 기준</h3>
+            <p className="mb-2 text-xs text-ink-2">06_글쓰기기준 · 발송 전 자동 검사</p>
+            <div className="mb-3 flex flex-wrap gap-1.5">{data.style.banned_phrases.map((p) => <Badge key={p} tone="bad">{p}</Badge>)}</div>
             {Object.entries(data.style.product_misuse).map(([w, r]) => <Row key={w} k={`'${w}'`} v={`→ ${r}`} />)}
             <Row k="한 통의 요청 수" v={`최대 ${data.style.max_requests}개`} />
             <Row k="말투" v="합니다체 · 첫 문단에 연락 이유" />
@@ -102,65 +126,69 @@ export default function Policies() {
         </div>
       </div>
 
-      <Card title="신청 시스템 연동" className="mt-4"
-        description="신청 어드민에서 명단을 받으면 참가자별 입장 코드와 QR 주소를 반환합니다.">
-        <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">받는 항목</h3>
-            {Object.entries(data.integration.fields).filter(([, v]) => !v.includes("권장")).map(([k, v]) => <Row key={k} k={v} v={k} />)}
-            <p className="mt-3 text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">연동 주소 <span className="num">{data.integration.endpoint}</span> · {data.integration.returns}</p>
+      <div id="integration-policy" tabIndex={-1} className="mt-5 min-w-0 scroll-mt-24">
+        <Card title="신청 시스템 연동"
+          description="신청 어드민에서 명단을 받으면 참가자별 입장 코드와 QR 주소를 반환합니다.">
+          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">받는 항목</h3>
+              {Object.entries(data.integration.fields).filter(([, v]) => !v.includes("권장")).map(([k, v]) => <Row key={k} k={v} v={k} />)}
+              <p className="mt-3 text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">연동 주소 <span className="num">{data.integration.endpoint}</span> · {data.integration.returns}</p>
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">신청 양식 권장 항목</h3>
+              {Object.entries(data.integration.fields).filter(([, v]) => v.includes("권장")).map(([k, v]) => <Row key={k} k={v.replace(" (권장 추가 항목)", "")} v={k} />)}
+              <p className="mt-3 text-sm leading-6 text-ink-2">직무와 관심 주제는 맞춤 연락의 근거가 되고, 영업 연락 동의는 리드 전달의 근거가 됩니다. 세 항목 모두 선택입니다.</p>
+            </div>
           </div>
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">신청 양식 권장 항목</h3>
-            {Object.entries(data.integration.fields).filter(([, v]) => v.includes("권장")).map(([k, v]) => <Row key={k} k={v.replace(" (권장 추가 항목)", "")} v={k} />)}
-            <p className="mt-3 text-sm leading-6 text-ink-2">직무와 관심 주제는 맞춤 연락의 근거가 되고, 영업 연락 동의는 리드 전달의 근거가 됩니다. 세 항목 모두 선택입니다.</p>
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
 
-      <Card title="도메인 온톨로지" className="mt-4"
-        description="연락처·계정·질문·주제·제품·글의 관계로 리드의 근거와 다음 행동을 설명합니다. 점수는 별도 모델에서 계산합니다."
-        actions={<Badge tone={data.ontology.reviewed ? "good" : "warn"}>{data.ontology.reviewed ? "검수 완료" : `v${data.ontology.version} · 검수 전`}</Badge>}>
-        <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">개념</h3>
-            <dl className="divide-y divide-line">
-              {data.ontology.concepts.map((c) => (
-                <div key={c.name} className="py-2">
-                  <dt className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{c.name}<span className="break-words text-xs font-normal text-ink-2">schema.org/{c.schema}</span></dt>
-                  <dd className="mt-1 break-words text-sm text-ink-2">{c.desc}</dd>
-                </div>
-              ))}
-            </dl>
-            <h3 className="mb-2 mt-5 text-sm font-semibold">관계</h3>
-            <ul className="divide-y divide-line">
-              {data.ontology.relations.map((r) => <li key={r.name} className="break-words py-2 text-sm text-ink-2">{r.from} · {r.name} → {r.to}</li>)}
-            </ul>
-          </div>
-          <div className="space-y-5">
+      <div id="ontology-policy" tabIndex={-1} className="mt-5 min-w-0 scroll-mt-24">
+        <Card title="도메인 온톨로지"
+          description="연락처·계정·질문·주제·제품·글의 관계로 리드의 근거와 다음 행동을 설명합니다. 점수는 별도 모델에서 계산합니다."
+          actions={<Badge tone={data.ontology.reviewed ? "good" : "warn"}>{data.ontology.reviewed ? "검수 완료" : `v${data.ontology.version} · 검수 전`}</Badge>}>
+          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-sm font-semibold">직무별 구매 역할</h3>
-              {data.ontology.buying_roles.map((r) => <Row key={r.audience} k={r.audience} v={r.role} />)}
+              <h3 className="mb-2 text-sm font-semibold">개념</h3>
+              <dl className="divide-y divide-line">
+                {data.ontology.concepts.map((c) => (
+                  <div key={c.name} className="py-2">
+                    <dt className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{c.name}<span className="break-words text-xs font-normal text-ink-2">schema.org/{c.schema}</span></dt>
+                    <dd className="mt-1 break-words text-sm text-ink-2">{c.desc}</dd>
+                  </div>
+                ))}
+              </dl>
+              <h3 className="mb-2 mt-5 text-sm font-semibold">관계</h3>
+              <ul className="divide-y divide-line">
+                {data.ontology.relations.map((r) => <li key={r.name} className="break-words py-2 text-sm text-ink-2">{r.from} · {r.name} → {r.to}</li>)}
+              </ul>
+            </div>
+            <div className="space-y-5">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">직무별 구매 역할</h3>
+                {data.ontology.buying_roles.map((r) => <Row key={r.audience} k={r.audience} v={r.role} />)}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">관심 주제별 제품</h3>
+                {data.ontology.topic_products.map((t) => <Row key={t.topic} k={t.topic} v={t.products.join(", ") || "제품 없음 (콘텐츠로만)"} />)}
+              </div>
+            </div>
+          </div>
+          <div className="mt-6 grid min-w-0 gap-6 border-t border-line pt-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">사전 질문별 구매 단계</h3>
+              <div className="grid grid-cols-1 gap-0">
+                {data.ontology.question_stages.map((q) => <Row key={q.id} k={q.question} v={q.stage ?? "-"} />)}
+              </div>
             </div>
             <div>
-              <h3 className="mb-2 text-sm font-semibold">관심 주제별 제품</h3>
-              {data.ontology.topic_products.map((t) => <Row key={t.topic} k={t.topic} v={t.products.join(", ") || "제품 없음 (콘텐츠로만)"} />)}
+              <h3 className="mb-2 text-sm font-semibold">회사명별 업종과 업종군</h3>
+              {data.ontology.industries.map((i) => <Row key={i.industry + i.match.join()} k={i.match.map((m) => `'${m}'`).join(", ")} v={`${i.industry} · ${i.sector}`} />)}
             </div>
           </div>
-        </div>
-        <div className="mt-6 grid min-w-0 gap-6 border-t border-line pt-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">사전 질문별 구매 단계</h3>
-            <div className="grid grid-cols-1 gap-0">
-              {data.ontology.question_stages.map((q) => <Row key={q.id} k={q.question} v={q.stage ?? "-"} />)}
-            </div>
-          </div>
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">회사명별 업종과 업종군</h3>
-            {data.ontology.industries.map((i) => <Row key={i.industry + i.match.join()} k={i.match.map((m) => `'${m}'`).join(", ")} v={`${i.industry} · ${i.sector}`} />)}
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </>
   );
 }

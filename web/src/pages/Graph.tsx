@@ -1,11 +1,12 @@
 /** 온톨로지 그래프: 인스턴스(ABox) — 연락처 · 계정과 이를 해석하는 통제 어휘, 스키마(TBox) — 개념과 관계. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { webDarkTheme as dark, webLightTheme as light } from "@fluentui/react-components";
 import clsx from "clsx";
 import { forceCollide, forceLink, forceManyBody, forceRadial, forceSimulation, type SimulationNodeDatum } from "d3-force";
 import { ArrowUpRight, Network } from "lucide-react";
 import { useApi } from "../lib/api";
-import { Badge, PageHeader } from "../components/ui";
+import { Badge, PageHeader, Segmented } from "../components/ui";
 
 // ── 타입 ──────────────────────────────────────────────────────────────
 interface GNode { id: string; cls: string; label: string; props: Record<string, any> }
@@ -21,16 +22,28 @@ type Pos = { x: number; y: number };
 type SimNode = GNode & SimulationNodeDatum;
 
 // ── 시각 규칙 ──────────────────────────────────────────────────────────
-const TIER: Record<number, string> = { 1: "#FF6B5E", 2: "#F59E4B", 3: "#F2CC60", 4: "#D9C08A", 5: "#B5AA92" };
-const MUTED = "#55635B";
-const CLS_COLOR: Record<string, string> = {
-  Product: "#7FB2FF", Topic: "#8FD3A8", BuyingStage: "#F1F3F2", BuyingRole: "#B79CF2", Industry: "#E2B868",
-  Account: "#4FBF8A", Contact: "#C9D1CC", Event: "#9FB4C7", Question: "#C7B9A3", Article: "#A9C7B6",
+const TIER: Record<number, string> = {
+  1: dark.colorPaletteRedForeground1,
+  2: dark.colorPaletteDarkOrangeForeground2,
+  3: dark.colorPaletteMarigoldForeground1,
+  4: dark.colorPaletteMarigoldForeground2,
+  5: dark.colorNeutralForeground2,
 };
-const EDGE_COLOR: Record<string, string> = {
-  worksFor: "rgba(201,209,204,0.22)", hasRole: "rgba(183,156,242,0.30)", inStage: "rgba(241,243,242,0.30)",
-  interestedIn: "rgba(143,211,168,0.30)", inIndustry: "rgba(226,184,104,0.28)", lacks: "rgba(255,107,94,0.60)",
-  addressedBy: "rgba(127,178,255,0.65)",
+const MUTED = dark.colorNeutralForegroundDisabled;
+const CLS_COLOR: Record<string, string> = {
+  Product: dark.colorBrandForegroundLink, Topic: dark.colorPaletteTealBorderActive, BuyingStage: dark.colorNeutralForeground1,
+  BuyingRole: dark.colorPalettePurpleBorderActive, Industry: dark.colorPaletteMarigoldForeground1,
+  Account: dark.colorPaletteGreenForeground1, Contact: dark.colorNeutralForeground2,
+  Event: dark.colorPaletteRoyalBlueForeground2, Question: dark.colorPaletteDarkOrangeForeground2, Article: dark.colorPaletteGrapeForeground2,
+};
+const EDGE_STYLE: Record<string, { color: string; opacity: number }> = {
+  worksFor: { color: CLS_COLOR.Contact, opacity: 0.22 },
+  hasRole: { color: CLS_COLOR.BuyingRole, opacity: 0.3 },
+  inStage: { color: CLS_COLOR.BuyingStage, opacity: 0.3 },
+  interestedIn: { color: CLS_COLOR.Topic, opacity: 0.3 },
+  inIndustry: { color: CLS_COLOR.Industry, opacity: 0.28 },
+  lacks: { color: TIER[1], opacity: 0.6 },
+  addressedBy: { color: CLS_COLOR.Product, opacity: 0.65 },
 };
 const INVERSE: Record<string, string> = {
   worksFor: "소속 연락처", hasRole: "이 역할의 연락처", inStage: "이 단계의 연락처", interestedIn: "관심 있는 연락처",
@@ -125,14 +138,8 @@ export default function Graph() {
               <span><b className="num text-ink font-semibold">{stats.instances}</b> 인스턴스</span>
               <span><b className="num text-ink font-semibold">{stats.triples.toLocaleString()}</b> 트리플</span>
             </div>}
-            <div role="group" aria-label="보기" className="inline-flex border-b border-line">
-              {(["abox", "tbox"] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setSelected(null); }}
-                  className={clsx("min-h-10 border-b-2 px-3 text-xs font-medium transition-colors", mode === m ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-ink")}>
-                  {m === "abox" ? "인스턴스" : "스키마"} <span className="ml-0.5 text-2xs opacity-60 tracking-wider">{m === "abox" ? "ABOX" : "TBOX"}</span>
-                </button>
-              ))}
-            </div>
+            <Segmented<"abox" | "tbox"> label="그래프 보기" value={mode} onChange={(next) => { setMode(next); setSelected(null); }}
+              options={[{ value: "abox", label: "인스턴스 ABOX" }, { value: "tbox", label: "스키마 TBOX" }]} />
           </div>
         } />
 
@@ -258,8 +265,9 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
               const a = pos.get(e.s), b = pos.get(e.t); if (!a || !b) return null;
               const on = near ? e.s === focus || e.t === focus : false;
               const dim = near && !on;
+              const edge = EDGE_STYLE[e.rel];
               return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                stroke={on ? EDGE_COLOR[e.rel]?.replace(/[\d.]+\)$/, "0.95)") : EDGE_COLOR[e.rel] ?? "rgba(255,255,255,0.15)"}
+                stroke={edge?.color ?? dark.colorNeutralForeground2} strokeOpacity={on ? 0.95 : edge?.opacity ?? 0.15}
                 strokeWidth={on ? 1.4 : e.rel === "addressedBy" || e.rel === "lacks" ? 1.3 : 0.8} strokeDasharray={e.rel === "lacks" ? "3 3" : undefined}
                 opacity={dim ? 0.12 : 1} />;
             })}
@@ -267,7 +275,7 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
           {focus && near && edges.filter((e) => e.s === focus || e.t === focus).slice(0, 24).map((e, i) => {
             const a = pos.get(e.s)!, b = pos.get(e.t)!;
             return <text key={i} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 3} textAnchor="middle" fontSize={8.5} fill="rgba(255,255,255,0.7)"
-              style={{ paintOrder: "stroke", stroke: "#0E1612", strokeWidth: 3 }}>{labels[e.rel] ?? e.rel}</text>;
+              style={{ paintOrder: "stroke", stroke: dark.colorNeutralBackground2, strokeWidth: 3 }}>{labels[e.rel] ?? e.rel}</text>;
           })}
           {sorted.map((n) => {
             const p = pos.get(n.id)!; const r = nodeR(n);
@@ -284,17 +292,17 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
                 {isSel && <circle r={r + 6} fill="none" stroke="white" strokeOpacity={0.7} strokeDasharray="3 3" />}
                 {n.cls === "Product" ? <>
                   <circle r={r + 7} fill={color} opacity={0.12} />
-                  <circle r={r} fill="#0E1612" stroke={color} strokeWidth={3} />
+                  <circle r={r} fill={dark.colorNeutralBackground2} stroke={color} strokeWidth={3} />
                   <circle r={4} fill={color} />
-                </> : VOCAB.has(n.cls) ? <Hex r={r} fill="#0E1612" stroke={color} strokeWidth={1.4} />
-                  : n.cls === "Account" ? <circle r={r} fill="#0E1612" stroke={color} strokeWidth={1.8} strokeDasharray={committee && n.props.missing_core?.length ? "2.5 2" : undefined} />
+                </> : VOCAB.has(n.cls) ? <Hex r={r} fill={dark.colorNeutralBackground2} stroke={color} strokeWidth={1.4} />
+                  : n.cls === "Account" ? <circle r={r} fill={dark.colorNeutralBackground2} stroke={color} strokeWidth={1.8} strokeDasharray={committee && n.props.missing_core?.length ? "2.5 2" : undefined} />
                   : <circle r={r} fill={color} stroke={n.props.lead ? "rgba(0,0,0,0.35)" : "none"} />}
                 {showLabel && <text x={n.cls === "Product" ? 0 : r + 4} y={n.cls === "Product" ? r + 15 : 3.5}
                   textAnchor={n.cls === "Product" ? "middle" : "start"}
                   fontSize={n.cls === "Product" ? 12 : VOCAB.has(n.cls) ? 10.5 : n.cls === "Account" ? 10 : 9.5}
                   fontWeight={n.cls === "Product" || n.cls === "Account" ? 600 : 500}
                   fill={n.cls === "Contact" ? "rgba(255,255,255,0.72)" : n.cls === "Account" ? "rgba(255,255,255,0.88)" : color}
-                  style={{ paintOrder: "stroke", stroke: "#0E1612", strokeWidth: 3 }}>{n.label}</text>}
+                  style={{ paintOrder: "stroke", stroke: dark.colorNeutralBackground2, strokeWidth: 3 }}>{n.label}</text>}
               </g>
             );
           })}
@@ -320,16 +328,16 @@ function QueryBar({ preset, active, onPick, counts }: { preset: Preset; active: 
         <div className="text-2xs font-semibold tracking-[0.12em] text-white/35 mb-2.5">조회</div>
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((p) => (
-            <button key={p.key} onClick={() => onPick(p.key)}
-              className={clsx("h-7 px-3 rounded-full text-xs border transition-colors",
-                active === p.key ? "border-[#8FD3A8]/60 bg-[#8FD3A8]/10 text-[#BDE7CB]" : "border-white/10 text-white/60 hover:text-white hover:border-white/25")}>
+            <button key={p.key} type="button" aria-pressed={active === p.key} onClick={() => onPick(p.key)}
+              className={clsx("h-7 rounded-md border px-3 text-xs transition-colors",
+                active === p.key ? "border-brand bg-brand/20 text-white" : "border-white/10 text-white/70 hover:border-white/25 hover:text-white")}>
               {p.label}
             </button>
           ))}
         </div>
         <div className="mt-3 text-xs text-white/55"><span className="num text-white/85 font-medium">{counts}</span> · {preset.desc}</div>
       </div>
-      <pre className="px-5 py-4 border-l border-white/[0.07] text-[11.5px] leading-[18px] font-mono text-[#B9C8F5] whitespace-pre-wrap">{preset.sparql}</pre>
+      <pre className="whitespace-pre-wrap border-l border-white/10 px-5 py-4 font-mono text-xs text-white/80">{preset.sparql}</pre>
     </div>
   );
 }
@@ -384,8 +392,8 @@ function InstancePanel({ node, data, idx, onSelect }: { node: GNode; data: Graph
   return (
     <div className="p-5 space-y-4">
       <div>
-        <div className="flex items-center gap-1.5 text-2xs font-mono" style={{ color: node.cls === "Contact" ? "#83878C" : undefined }}>
-          <i className="w-2 h-2 rounded-full inline-block" style={{ background: color === "#F1F3F2" ? "#17181A" : color }} />
+        <div className="flex items-center gap-1.5 font-mono text-xs text-ink-3">
+          <i className="inline-block size-2 rounded-full" style={{ background: color === CLS_COLOR.BuyingStage ? light.colorNeutralForeground1 : color }} />
           <span className="text-ink-3">:{node.cls}</span><span className="text-ink-4">· {data.class_labels[node.cls]}</span>
         </div>
         <div className="mt-1 text-[19px] font-semibold tracking-[-0.02em] leading-7">{node.label}</div>
@@ -421,7 +429,7 @@ function InstancePanel({ node, data, idx, onSelect }: { node: GNode; data: Graph
 
       <div>
         <div className="text-2xs font-semibold tracking-[0.1em] text-ink-3 mb-1.5">TURTLE · {triples.split("\n").length} 트리플</div>
-        <pre className="rounded-lg bg-night text-[#C9D6CF] text-[11px] leading-[17px] font-mono px-3.5 py-3 whitespace-pre-wrap break-all max-h-72 overflow-y-auto scroll-thin">{triples}</pre>
+        <pre className="scroll-thin max-h-72 overflow-y-auto whitespace-pre-wrap break-all rounded-lg bg-night px-3.5 py-3 font-mono text-xs text-white/80">{triples}</pre>
       </div>
     </div>
   );
@@ -473,21 +481,23 @@ function SchemaGraph({ data, selected, onSelect }: { data: GraphData; selected: 
         const on = selected && (r.from === selected || r.to === selected);
         return (
           <g key={i} opacity={selected && !on ? 0.15 : 1}>
-            <path d={`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`} fill="none" stroke={on ? "rgba(143,211,168,0.9)" : "rgba(255,255,255,0.3)"}
+            <path d={`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`} fill="none" stroke={on ? dark.colorBrandForegroundLink : dark.colorNeutralForeground2}
+              strokeOpacity={on ? 0.9 : 0.3}
               strokeWidth={1.2} strokeDasharray={r.derived ? "4 4" : undefined} markerEnd="url(#arr)" />
-            <text x={(sx + 2 * cx + ex) / 4} y={(sy + 2 * cy + ey) / 4 - 4} textAnchor="middle" fontSize={11} fill={on ? "#BDE7CB" : "rgba(255,255,255,0.6)"}
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" style={{ paintOrder: "stroke", stroke: "#0E1612", strokeWidth: 4 }}>:{r.name}</text>
+            <text x={(sx + 2 * cx + ex) / 4} y={(sy + 2 * cy + ey) / 4 - 4} textAnchor="middle" fontSize={11}
+              fill={on ? dark.colorBrandForegroundLink : dark.colorNeutralForeground2}
+              fontFamily={dark.fontFamilyMonospace} style={{ paintOrder: "stroke", stroke: dark.colorNeutralBackground2, strokeWidth: 4 }}>:{r.name}</text>
           </g>
         );
       })}
       {data.classes.map((c) => {
         const p = SCHEMA_POS[c.name]; if (!p) return null;
-        const color = CLS_COLOR[c.name] ?? "#C9D1CC";
+        const color = CLS_COLOR[c.name] ?? dark.colorNeutralForeground2;
         const n = counts.get(c.name);
         return (
           <g key={c.name} transform={`translate(${p.x} ${p.y})`} className="cursor-pointer" opacity={near && !near.has(c.name) ? 0.25 : 1}
             onClick={(e) => { e.stopPropagation(); onSelect(c.name); }}>
-            <circle r={40} fill="#16211B" stroke={color} strokeWidth={selected === c.name ? 3 : 1.6} />
+            <circle r={40} fill={dark.colorNeutralBackground1} stroke={color} strokeWidth={selected === c.name ? 3 : 1.6} />
             <text y={-1} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={color} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">:{c.name}</text>
             <text y={14} textAnchor="middle" fontSize={10} fill="rgba(255,255,255,0.55)">{c.label}{n ? ` ${n}` : ""}</text>
           </g>

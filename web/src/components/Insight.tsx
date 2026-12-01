@@ -10,9 +10,9 @@ const TYPE_STYLE: Record<string, string> = {
   Question: "bg-canvas border-line text-ink-2",
   Topic: "bg-brand-50 border-brand-100 text-brand",
   BuyingStage: "bg-night border-night text-white",
-  Product: "bg-[#EDF2FB] border-[#D5E1F5] text-info",
-  BuyingRole: "bg-[#F1ECFB] border-[#E2D8F7] text-[#6B4BC2]",
-  Industry: "bg-[#FBF3E4] border-[#F2E2C2] text-warn",
+  Product: "bg-info-bg border-brand-100 text-info",
+  BuyingRole: "bg-subtle border-line text-ink-2",
+  Industry: "bg-warn-bg border-line text-warn",
 };
 export const STAGE_TONE: Record<string, Tone> = { 결정: "dark", 검토: "info", 인지: "neutral" };
 
@@ -35,7 +35,7 @@ export function CommitteeChips({ account }: { account: AccountInsight }) {
         const core = r === "후원자" || r === "구매자";
         if (!people && !core) return null;
         return people
-          ? <span key={r} className="inline-flex items-center h-5 px-1.5 rounded-md text-2xs font-semibold bg-[#F1ECFB] text-[#6B4BC2]" title={people.map((p) => p.name).join(", ")}>{r} {people.length}</span>
+          ? <span key={r} title={people.map((p) => p.name).join(", ")}><Badge>{r} {people.length}</Badge></span>
           : <span key={r} className="inline-flex items-center h-5 px-1.5 rounded-md text-2xs font-medium border border-dashed border-line-strong text-ink-3">{r} 없음</span>;
       })}
     </div>
