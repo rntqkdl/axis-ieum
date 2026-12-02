@@ -401,8 +401,10 @@ def timeline(conn, registry: Registry, person, as_of: date | None = None) -> lis
             items.append({"date": h["created_on"], "type": "lead", "title": "영업 전달",
                           "detail": f"{', '.join(h['reasons'])} · 기한 {h['due_on']}"})
             if h["contacted_on"]:
-                title = "데모 연락 처리" if is_simulated(h) else "영업 연락 완료"
-                items.append({"date": h["contacted_on"], "type": "lead", "title": title, "detail": h["note"]})
+                simulated = is_simulated(h)
+                items.append({"date": h["contacted_on"], "type": "lead",
+                              "title": "예시 연락 기록" if simulated else "영업 연락 완료",
+                              "detail": None if simulated else h["note"]})
     if as_of:
         cutoff = as_of.isoformat()
         items = [item for item in items if not item["date"] or item["date"][:10] <= cutoff]

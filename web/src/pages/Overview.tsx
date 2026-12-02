@@ -1,10 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@fluentui/react-components";
-import { CalendarDays, ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import clsx from "clsx";
-import { useAction, useApi, useAsOf, type AutomationRun, type EventRow, type OperationsActivity, type Overview as OverviewData, type WeekScheduleItem } from "../lib/api";
-import { eventTimeRange, formatKoreanDate as overviewDate, scheduleItemLabel, scheduleItemPath } from "../lib/schedule";
+import { useAction, useApi, type AutomationRun, type EventRow, type OperationsActivity, type Overview as OverviewData, type WeekScheduleItem } from "../lib/api";
+import { eventTimeRange, formatKoreanDate as overviewDate, scheduleItemLabel, scheduleItemPath, todayInSeoul } from "../lib/schedule";
 import { ErrorNote, Loading, useToast, type Tone } from "../components/ui";
 import OverviewTasks, { buildOverviewTasks } from "../components/OverviewTasks";
 import { OverviewFocus } from "../components/OverviewFocus";
@@ -23,24 +22,14 @@ type OverviewPanel = "tasks" | "automation" | "activity";
 
 export default function Overview() {
   const { data, error, isLoading } = useApi<OverviewData>("/api/overview");
-  const { setAsOf } = useAsOf();
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const focusToday = useRef(false);
-  const isToday = Boolean(data?.today && data.as_of === data.today);
-
-  useLayoutEffect(() => {
-    if (!isToday || !focusToday.current) return;
-    focusToday.current = false;
-    heading.current?.focus();
-  }, [isToday]);
-
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
 
   const { attention, events, next_event: nextEvent, as_of: asOf } = data;
+  const isToday = asOf === (data.today ?? todayInSeoul());
   const eventNames = new Map(events.map(({ event_id, name }) => [event_id, name]));
   if (nextEvent) eventNames.set(nextEvent.event_id, nextEvent.name);
   const tasks = buildOverviewTasks(attention, asOf, eventNames);
@@ -68,39 +57,27 @@ export default function Overview() {
     else next.set("panel", panel);
     const anchor = panel === "automation"
       ? expanded ? "#overview-automation-toggle" : "#overview-automation-heading"
-      : "";
+      : panel === "tasks" ? expanded ? "#overview-tasks-toggle" : "#operations-desk" : "";
     navigate({ search: next.toString(), hash: anchor }, { replace: true });
   }
 
   return (
     <>
-      <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:mb-6">
-        <h1 ref={heading} tabIndex={-1} className="page-title">개요</h1>
-        {data.today && !isToday && <Button appearance="outline" icon={<CalendarDays size={16} aria-hidden="true" />}
-          className="!min-h-11 !px-3 !text-info" onClick={() => {
-            if (!data.today) return;
-            focusToday.current = true;
-            setAsOf(data.today);
-          }}>오늘 보기</Button>}
-      </div>
+      <h1 className="page-title mb-3 sm:mb-6">개요</h1>
       <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,35%)] sm:gap-5 xl:gap-6">
         <div className="grid min-w-0 gap-2 sm:gap-3">
-          <OverviewFocus task={firstTask} asOf={asOf} isToday={isToday}
+          <OverviewFocus task={firstTask} isToday={isToday} showTasks={showTasks}
+            onToggleTasks={() => togglePanel("tasks", showTasks)}
             attendance={arrival ? { entered: arrival.attended, registered: arrival.applied } : undefined} />
           <OverviewSignals remaining={tasks.first.slice(1)} questions={attention.questions_to_review} failures={failures} />
         </div>
         <div className="min-w-0 self-stretch"><OverviewChecks attention={attention} /></div>
 
-        <div className="min-w-0 sm:col-span-2">
+        {(nextEvent || nextWork) && <div className="min-w-0 sm:col-span-2">
           <UpcomingSchedule asOf={asOf} nextEvent={nextEvent} nextWork={nextWork} />
-        </div>
+        </div>}
       </div>
       <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line sm:mt-4 sm:gap-x-6">
-        <button type="button" aria-expanded={showTasks} aria-controls="overview-tasks-panel"
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline"
-          onClick={() => togglePanel("tasks", showTasks)}>
-          전체 할 일 <ChevronDown size={15} aria-hidden="true" className={showTasks ? "rotate-180" : undefined} />
-        </button>
         <button id="overview-automation-toggle" type="button" aria-expanded={showAutomation} aria-controls="overview-automation-panel"
           className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline"
           onClick={() => togglePanel("automation", showAutomation)}>
@@ -180,13 +157,9 @@ function UpcomingSchedule({ asOf, nextEvent, nextWork }: {
           달력 보기 <ChevronRight size={15} aria-hidden="true" />
         </Link>
       </header>
-      {!nextEvent && !nextWork ? (
-        <p className="px-3 py-2 text-sm text-ink-2 sm:px-5 sm:py-3">다가오는 일정이 없습니다</p>
-      ) : (
-        <div className={clsx("overview-schedule-rows", nextEvent && nextWork && "grid grid-cols-2 divide-x divide-line")}>
-          {eventFirst ? <>{eventRow}{workRow}</> : <>{workRow}{eventRow}</>}
-        </div>
-      )}
+      <div className={clsx("overview-schedule-rows", nextEvent && nextWork && "grid grid-cols-2 divide-x divide-line")}>
+        {eventFirst ? <>{eventRow}{workRow}</> : <>{workRow}{eventRow}</>}
+      </div>
     </section>
   );
 }

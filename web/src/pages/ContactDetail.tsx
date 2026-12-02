@@ -9,13 +9,13 @@ import { restoreScroll } from "../components/RouteScroll";
 import { STAGE_TONE } from "./Contacts";
 import { InsightPanel } from "../components/Insight";
 
-const activity = {
-  event: { label: "행사", Icon: CalendarCheck2 },
-  message: { label: "메일", Icon: Mail },
-  survey: { label: "설문", Icon: ClipboardList },
-  contact: { label: "개별 연락", Icon: PhoneCall },
-  lead: { label: "영업", Icon: Target },
-  note: { label: "메모", Icon: StickyNote },
+const activityIcons = {
+  event: CalendarCheck2,
+  message: Mail,
+  survey: ClipboardList,
+  contact: PhoneCall,
+  lead: Target,
+  note: StickyNote,
 };
 
 const filters = [
@@ -172,7 +172,7 @@ function ActivityTimeline({ timeline }: { timeline: TimelineItem[] }) {
   return (
     <section aria-labelledby="contact-activity-heading">
       <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id="contact-activity-heading" className="section-title">활동 이력 <span className="text-xs font-normal text-ink-2">최신순</span></h2>
+        <h2 id="contact-activity-heading" className="section-title">활동 이력</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label htmlFor={filterId} className="text-xs text-ink-2">활동 종류</label>
           <Select id={filterId} size="medium" className="min-h-11 max-w-full" value={filter} onChange={(_, item) => setFilter(item.value)}>
@@ -184,8 +184,7 @@ function ActivityTimeline({ timeline }: { timeline: TimelineItem[] }) {
       {entries.length ? (
         <ol className="relative ml-3 border-l border-line">
           {entries.map((t, i) => {
-            const entry = activity[t.type as keyof typeof activity];
-            const Icon = entry?.Icon ?? StickyNote;
+            const Icon = activityIcons[t.type as keyof typeof activityIcons] ?? StickyNote;
             const reviewParams = t.message_id ? new URLSearchParams({ message: t.message_id }) : null;
             if (reviewParams && t.event_id) reviewParams.set("event", t.event_id);
             if (reviewParams && (t.status === "approved" || t.status === "sent")) reviewParams.set("status", t.status);
@@ -196,13 +195,13 @@ function ActivityTimeline({ timeline }: { timeline: TimelineItem[] }) {
                 </span>
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <p className="min-w-0 break-words text-base font-semibold leading-6">{t.title}</p>
-                  {t.status && <Badge tone={t.status === "pending" ? "warn" : "neutral"}>
-                    {t.status === "pending" ? "승인 대기" : t.status === "sent" ? "발송 기록" : "승인됨"}
+                  {t.status && t.status !== "sent" && <Badge tone={t.status === "pending" ? "warn" : "neutral"}>
+                    {t.status === "pending" ? "승인 대기" : "승인됨"}
                   </Badge>}
                 </div>
                 <p className="mt-0.5 text-xs leading-5 text-ink-2">
-                  {t.type === "message" ? (t.status === "sent" ? "데모 발송 기록일" : "발송 예정일") : entry?.label ?? "활동"}
-                  {" · "}{t.date ? <time className="num" dateTime={t.date}>{fmtDate(t.date, true)}</time> : "날짜 미상"}
+                  {t.type === "message" && <>{t.status === "sent" ? "발송 기록일" : "발송 예정일"}{" · "}</>}
+                  {t.date ? <time className="num" dateTime={t.date}>{fmtDate(t.date, true)}</time> : "날짜 미상"}
                 </p>
                 {t.detail && <p className="mt-1 max-w-[62ch] break-words text-sm leading-relaxed text-ink-2">{t.detail}</p>}
                 {reviewParams && <Link to={`/review?${reviewParams}`} data-scroll-row={`contact:mail:${t.message_id}`}

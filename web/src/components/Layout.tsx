@@ -8,7 +8,7 @@ import {
 import { useApi, useAsOf } from "../lib/api";
 import { Loading } from "./ui";
 
-interface Meta { as_of_default: string; badges: { review: number; auto: number; leads: number } }
+interface Meta { badges: { review: number; auto: number; leads: number } }
 
 type NavItem = { to: string; label: string; icon: LucideIcon; badge?: keyof Meta["badges"] };
 
@@ -141,10 +141,6 @@ export default function Layout() {
             </div>
           ))}
         </nav>
-        <div className="border-t border-line px-4 py-3">
-          <p className="text-xs font-medium text-ink-2">데모 작업 공간</p>
-          <p className="text-xs text-ink-3">메일은 발송 기록만 저장</p>
-        </div>
       </aside>
 
       <div className="min-w-0 flex-1 bg-canvas xl:ml-56">
@@ -192,8 +188,8 @@ export default function Layout() {
               <Button type="submit" appearance="secondary" className="-ml-px !min-h-11 !min-w-0 shrink-0 !rounded-l-none !border-line-strong !px-3 focus-visible:z-[1] sm:!min-h-9">검색</Button>
             </form>
             <div className="ml-auto flex h-14 shrink-0 flex-col justify-center text-xs text-ink-3 sm:ml-0 sm:h-9 sm:flex-row sm:items-center sm:gap-2 sm:border-l sm:border-line sm:pl-3">
-              <label htmlFor="workspace-date" className="whitespace-nowrap font-medium leading-4">데모 기준일</label>
-              <Input id="workspace-date" type="date" value={asOf} onChange={(_, data) => setAsOf(data.value || (meta?.as_of_default ?? asOf))}
+              <label htmlFor="workspace-date" className="whitespace-nowrap font-medium leading-4">기준일</label>
+              <Input id="workspace-date" type="date" value={asOf} onChange={(_, data) => setAsOf(data.value)}
                 input={{ className: "!text-xs sm:!text-sm" }} className="num w-[7.5rem] !min-w-0 !border-line-strong sm:w-32 sm:!min-h-9" />
             </div>
           </div>

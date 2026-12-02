@@ -195,8 +195,6 @@ export default function Graph() {
         <ArrowLeft size={16} aria-hidden="true" />{back.label}
       </Link>
       <PageHeader title="온톨로지 그래프"
-        description={mode === "abox" ? "연락처나 회사를 골라 참석과 질문이 추천에 어떻게 연결됐는지 확인합니다."
-          : "행사, 질문, 연락처가 어떤 기준으로 연결되는지 확인합니다."}
         actions={<Segmented<"abox" | "tbox"> label="그래프 보기" value={mode} onChange={setMode}
           options={[{ value: "abox", label: "참석자 관계" }, { value: "tbox", label: "데이터 구조" }]} />} />
 
@@ -372,7 +370,7 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-white/15 px-3 py-1">
+      <div className="border-b border-white/15 px-3 py-1">
         <div role="group" aria-label="그래프 확대와 이동" className="flex flex-wrap gap-0.5 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:items-center [&_button]:justify-center [&_button]:text-white [&_button]:hover:bg-white/15 [&_button]:enabled:cursor-pointer [&_button]:disabled:text-white/35">
           <button type="button" aria-label="그래프 축소" disabled={pz.t.k <= ZOOM_MIN} onClick={() => pz.zoom(0.8)}><Minus size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="그래프 확대" disabled={pz.t.k >= ZOOM_MAX} onClick={() => pz.zoom(1.25)}><Plus size={17} aria-hidden="true" /></button>
@@ -382,7 +380,6 @@ function InstanceGraph({ nodes, edges, committee, labels, selected, onSelect }: 
             <Move size={16} aria-hidden="true" />터치로 이동
           </button>
         </div>
-        <span className="hidden text-xs text-white/60 [@media(pointer:fine)]:block">드래그로 이동</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-1 pt-2 text-2xs text-white/75 sm:px-4">
         <LegendRow color={CLS_COLOR.Product} label="제품" shape="ring" />
@@ -489,6 +486,7 @@ function Legend() {
       <details className="mt-2 border-t border-line">
         <summary className="min-h-11 cursor-pointer py-3 font-medium"><Network size={15} className="mx-1.5 inline-block" aria-hidden="true" />그래프 읽는 법</summary>
         <div className="space-y-2 pb-3 text-xs leading-5">
+          <p className="hidden [@media(pointer:fine)]:block">그래프를 드래그하면 위치를 옮길 수 있습니다.</p>
           <p>중심에서 바깥으로 제품, 관심 주제, 분류, 계정, 연락처가 이어집니다.</p>
           <p>구매 단계는 질문에서, 구매 역할은 신청 직무나 직함에서, 업종군은 회사명에서 분류합니다.</p>
           <p>빨간 점선은 후원자·구매자 중 확인되지 않은 역할입니다. 그래프의 리드는 점수와 요청 기준을 충족한 연락처입니다.</p>

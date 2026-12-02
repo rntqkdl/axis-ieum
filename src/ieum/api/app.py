@@ -1276,5 +1276,8 @@ if DIST.exists():
 
     @app.get("/{path:path}")
     def spa(path: str):
+        index = DIST / "index.html"
         target = DIST / path
-        return FileResponse(target if path and target.is_file() else DIST / "index.html")
+        if target != index and path and target.is_file():
+            return FileResponse(target)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})

@@ -84,6 +84,7 @@ function EventPanel({ event }: { event: EventSummary }) {
     { label: "전체 등록", value: event.registered },
   ];
   const sync = event.last_sync;
+  const syncSource = sync?.source.replace(/ \(데모 시뮬레이션\)$/, " (테스트 수신)");
   const opensLater = asOf < event.date;
   const entryStatus = event.closed ? "입장 종료" : opensLater ? "입장 시작 전" : "입장 가능";
   const attendanceRate = event.registered > 0 ? Math.round(100 * event.checked_in / event.registered) : null;
@@ -97,19 +98,14 @@ function EventPanel({ event }: { event: EventSummary }) {
       <div className="mb-6 grid min-w-0 border-y border-line-strong bg-white md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <section aria-labelledby="onsite-entry-heading" className="flex min-w-0 flex-col border-b border-line px-4 py-4 sm:px-6 md:border-b-0 md:border-e md:py-5">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h2 id="onsite-entry-heading" className="section-title">입구 체크인</h2>
-              {event.demo && <span className="text-xs text-ink-2">데모</span>}
-            </div>
+            <h2 id="onsite-entry-heading" className="section-title">입구 체크인</h2>
             <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${event.closed || opensLater ? "text-ink-2" : "text-good"}`}>
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{entryStatus}
             </span>
           </div>
-          <p className="mb-3 break-keep text-sm leading-5 text-ink-2 [overflow-wrap:anywhere]">
-            {event.closed ? "마감한 입장 기록은 아래 참가자 명단에서 확인할 수 있습니다."
-              : opensLater ? "행사일부터 입장을 기록할 수 있습니다."
-                : "QR 또는 입장 코드로 참가자의 입장을 기록하세요."}
-          </p>
+          {!event.closed && <p className="mb-3 break-keep text-sm leading-5 text-ink-2 [overflow-wrap:anywhere]">
+            {opensLater ? "행사일부터 체크인할 수 있습니다." : "QR 또는 입장 코드로 입장을 기록합니다."}
+          </p>}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {!event.closed && !opensLater && (
               <Link className="btn-primary min-h-11 max-sm:w-full" to={`/checkin/${eventId}`}>
@@ -119,8 +115,8 @@ function EventPanel({ event }: { event: EventSummary }) {
             {event.demo && !event.closed && asOf !== event.date && (
               <Button type="button" appearance="subtle" className="min-h-11" icon={<CalendarClock size={16} aria-hidden="true" />} onClick={() => {
                 setAsOf(event.date);
-                toast("기준일을 행사일(" + fmtDate(event.date) + ")로 맞췄습니다");
-              }}>데모 기준일 맞추기</Button>
+                toast(fmtDate(event.date) + " 행사일 화면을 열었습니다");
+              }}>행사일로 보기</Button>
             )}
           </div>
         </section>
@@ -141,13 +137,7 @@ function EventPanel({ event }: { event: EventSummary }) {
             aria-label="등록 대비 입장" aria-valuetext={`등록 ${event.registered}명 중 ${event.checked_in}명 입장`} />}
         </section>
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-line px-4 py-3 sm:px-6 md:col-span-2">
-          <div className="min-w-0 max-w-[56ch]">
-            <h2 className="text-sm font-semibold">행사 마감과 메일 초안</h2>
-            <p className="mt-1 break-keep text-xs leading-5 text-ink-2 [overflow-wrap:anywhere]">
-              {event.closed ? "행사 상세에서 감사·자료 안내 메일의 작성 여부와 검토 상태를 확인하세요."
-                : "입장 기록이 끝나면 행사를 마감하세요. 마감할 때 대상에 맞는 감사·자료 안내 초안이 준비됩니다."}
-            </p>
-          </div>
+          <h2 className="text-sm font-semibold">{event.closed ? "행사 후 메일" : "행사 마감"}</h2>
           <Link to={`/programs/${eventId}#${event.closed ? "first-touch" : opensLater ? "onsite" : "event-next-action"}`}
             className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline">
             {event.closed ? "감사·자료 메일 상태 보기" : "행사 마감 단계 보기"}<ArrowRight size={16} className="shrink-0" aria-hidden="true" />
@@ -162,21 +152,21 @@ function EventPanel({ event }: { event: EventSummary }) {
           <h2 id="onsite-sync-heading" className="text-sm font-semibold">신청 시스템 연동</h2>
           <p className="num mt-1 break-words text-xs leading-5 text-ink-2">
             {sync ? "마지막 수신 " + fmtDate(sync.received_at) + " " + sync.received_at.slice(11, 16)
-              + " · " + sync.received + "명 (신규 " + sync.created + " · 갱신 " + sync.updated + ") · " + sync.source
+              + " · " + sync.received + "명 (신규 " + sync.created + " · 갱신 " + sync.updated + ") · " + syncSource
               : "아직 받은 명단이 없습니다."}
           </p>
         </div>
         {event.demo && <details className="text-sm">
-          <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-info">데모 명단 도구</summary>
+          <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-info">테스트 명단 도구</summary>
           <Button type="button" appearance="secondary" className="min-h-11" disabled={act.isPending}
             icon={<RefreshCw size={15} aria-hidden="true" />}
             onClick={() => act.mutate({ path: "/api/integrations/demo/" + event.id }, {
               onSuccess: (result) => {
                 const { received, created, updated } = result as { received: number; created: number; updated: number };
-                toast("신청 명단 " + received + "명 수신 · 신규 " + created + " · 갱신 " + updated);
+                toast("테스트 명단 " + received + "명 수신 · 신규 " + created + " · 갱신 " + updated);
               },
-              onError: () => toast("신청 명단을 받지 못했습니다. 다시 시도해 주세요.", "bad"),
-            })}>{act.isPending ? "명단 받는 중" : "명단 다시 받기 (데모)"}</Button>
+              onError: () => toast("테스트 명단을 받지 못했습니다. 다시 시도해 주세요.", "bad"),
+            })}>{act.isPending ? "테스트 명단 받는 중" : "테스트 명단 받기"}</Button>
         </details>}
       </section>
     </>
@@ -269,7 +259,6 @@ function NoteComposer({ eventId, attendees, asOf, pendingItems }: {
       <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-baseline gap-x-2 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-6">
         <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" className="self-center text-ink-2 group-open:rotate-180" />
         <span className="font-semibold">현장 메모 작성</span>
-        <span className="text-xs text-ink-2">견적·자료·미팅 요청 분류</span>
       </summary>
       {!attendees.length ? <p className="border-t border-line px-4 py-3 text-sm text-ink-2 sm:px-6">참가자 명단을 받은 뒤 메모를 남길 수 있습니다.</p>
         : <form className="grid min-w-0 gap-3 border-t border-line px-4 py-4 sm:px-6" aria-busy={isPending}
@@ -294,7 +283,7 @@ function NoteComposer({ eventId, attendees, asOf, pendingItems }: {
               placeholder="참가자가 요청한 내용과 연락 약속을 적어 주세요."
               textarea={{ className: "min-h-20 !text-base" }} />
           </div>
-          <p id="onsite-classification-help" className="text-xs leading-5 text-ink-2">메모는 현장 기록에 저장됩니다. 요청이 감지되면 아래에서 확인하고 연락 업무로 전달할 수 있습니다.</p>
+          <p id="onsite-classification-help" className="text-xs leading-5 text-ink-2">감지된 요청은 아래 목록에서 확인하고 전달할 수 있습니다.</p>
           {error && <p className="text-sm text-bad" role="alert">{error}</p>}
           <Button type="submit" appearance="primary" className="!min-h-11 justify-self-start" disabled={isPending || !selected || !note.trim()}>
             {isPending ? "저장하고 분류하는 중" : "저장하고 요청 분류"}
@@ -422,7 +411,7 @@ function NoteQueue({ eventId, items, asOf, sourceModes }: {
       <div className="px-4 py-4 sm:px-6">
         <h2 id="pending-note-heading" ref={heading} tabIndex={-1} className="text-lg font-semibold">지금 확인할 현장 요청 <span className="num text-sm font-normal text-ink-2">{readyCount}건</span></h2>
         {!items.length && <p className="mt-1 text-sm text-ink-2">확인할 새 요청이 없습니다.</p>}
-        {items.length > readyCount && <p className="mt-1 text-xs text-ink-2">기준일 이후에 작성된 요청 {items.length - readyCount}건은 작성일이 되면 확인할 수 있습니다.</p>}
+        {items.length > readyCount && <p className="mt-1 text-xs text-ink-2">나중에 확인할 요청 {items.length - readyCount}건</p>}
       </div>
       {!!items.length && (
         <ul className="divide-y divide-line border-t border-line">
@@ -447,7 +436,7 @@ function NoteQueue({ eventId, items, asOf, sourceModes }: {
                       aria-label={`${item.name} 요청 제외`}
                       onClick={() => review(item.note_id, "dismiss")}>제외</Button>
                   </div>
-                  {!ready && <p className="text-xs text-ink-2">{fmtDate(item.created_at)} 기준일부터 검토 가능</p>}
+                  {!ready && <p className="text-xs text-ink-2">{fmtDate(item.created_at)}부터 검토할 수 있습니다.</p>}
                 </div>
               </li>
             );

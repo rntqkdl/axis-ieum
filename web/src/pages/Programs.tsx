@@ -107,8 +107,8 @@ export default function Programs() {
           <div className="grid min-w-0 gap-2.5 p-3 sm:gap-3 sm:px-6 sm:pb-3 sm:pt-5 [@container_(min-width:36rem)]:grid-cols-[minmax(0,1fr)_minmax(12rem,22rem)] [@container_(min-width:36rem)]:items-center">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="programs-list" className="section-title">{view === "calendar" ? "행사 일정" : "행사별 진행"}</h2>
-              <span className="num text-sm font-medium text-ink-2" role="status">
-                {view === "calendar" ? "전체 검색 결과 " : ""}{rows.length}건
+              <span className={clsx("num text-sm font-medium text-ink-2", view === "list" && "sr-only")} role="status">
+                {view === "calendar" ? "전체 기간 " : "검색 결과 "}{rows.length}건
               </span>
             </div>
             <div className="relative min-w-0">

@@ -39,11 +39,11 @@ const REVIEW_STATUSES = [
   { value: "sent", label: "발송 기록" },
   { value: "skipped", label: "제외됨" },
 ] as const;
-const STATUS_GUIDE: Record<Status, { title: string; action: string }> = {
-  pending: { title: "작성된 초안", action: "받는 사람과 내용을 확인한 뒤 승인하거나 수정하세요." },
-  approved: { title: "승인된 메일", action: "발송 조건을 충족한 메일은 예정일부터 데모 발송 기록을 남길 수 있습니다." },
-  sent: { title: "데모 발송 기록", action: "기록한 날짜와 당시 메일 내용을 확인할 수 있습니다." },
-  skipped: { title: "발송에서 제외한 메일", action: "제외한 메일도 제목과 본문을 확인할 수 있습니다." },
+const QUEUE_TITLES: Record<Status, string> = {
+  pending: "작성된 초안",
+  approved: "승인된 메일",
+  sent: "저장한 발송 기록",
+  skipped: "제외한 메일",
 };
 const MAIL_KINDS = [
   { value: "invite", label: "동료 초대", anchor: "invites" },
@@ -101,7 +101,6 @@ export default function Review() {
   const search = params.get("q") ?? "";
   const searchTerm = search.trim().toLocaleLowerCase("ko-KR");
   const status = !finding && level === "all" ? statusFromLink?.value ?? "pending" : "pending";
-  const guide = STATUS_GUIDE[status];
   const readyOnly = status === "approved" && params.get("due") === "1";
   const listFilters = JSON.stringify([level, finding, searchTerm, readyOnly]);
   const eventQuery = event ? `event=${encodeURIComponent(event)}` : "";
@@ -302,7 +301,7 @@ export default function Review() {
     act.mutate({ path: `/api/review/${action}${eventQuery ? `?${eventQuery}` : ""}`, body: { revisions } }, {
       onSuccess: (data) => {
         const result = data as BatchResult;
-        const recorded = action === "send" ? `데모 발송 기록 ${result.sent}통` : `${result.approved}통을 승인했습니다`;
+        const recorded = action === "send" ? `발송 기록 ${result.sent}통 저장` : `${result.approved}통을 승인했습니다`;
         const recheck = action === "send"
           ? Object.keys(revisions).length - (result.sent ?? 0) - (result.failed ?? 0) - result.changed : 0;
         const notices = [
@@ -372,9 +371,6 @@ export default function Review() {
               </button>
             ))}
           </div>
-          <p className="break-keep border-b border-line bg-canvas/45 px-3 py-2 text-sm leading-5 text-ink-2 [overflow-wrap:anywhere] sm:px-5">
-            {guide.action}
-          </p>
           <div className="grid min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 sm:flex sm:flex-wrap sm:px-5">
             <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex">
               <label className="flex min-w-0 flex-col gap-1 sm:max-w-[15rem] sm:flex-row sm:items-center sm:gap-2">
@@ -452,12 +448,12 @@ export default function Review() {
           {hasBatchAction && (
             <section aria-label="일괄 작업" className="grid min-w-0 items-start gap-2 border-t border-line bg-canvas/50 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5" aria-busy={act.isPending}>
               <div id="review-batch-scope" className="min-w-0 space-y-1 text-sm text-ink-2">
-                <p className="break-words"><span className="font-semibold text-ink">{status === "pending" ? "일괄 승인 대상" : "데모 기록 대상"}</span>
-                  <span className="ms-2">{eventName ?? "모든 행사"}{(mailType || mailKind) && ` · ${mailType?.label ?? mailKind?.label}`}</span>
-                  <span className="ms-2 num">이 목록에서 {batchTargets.length}통</span></p>
-                {unsavedEligible > 0 && <p className="text-xs text-warn">일괄 승인 대상 중 저장하지 않은 수정이 {unsavedEligible}통 있습니다. 저장하거나 수정 취소한 뒤 진행하세요.</p>}
+                <p className="break-words">{eventName ?? "모든 행사"}{(mailType || mailKind) && ` · ${mailType?.label ?? mailKind?.label}`}</p>
+                {unsavedEligible > 0 && <p className="text-xs text-warn">일괄 승인 전에 수정한 메일 {unsavedEligible}통을 저장하거나 취소하세요.</p>}
                 {status === "approved" && (blockedCount > 0 || deferredCount > 0) && (
-                  <p className="text-xs text-ink-2">정책 제한 {blockedCount}통 · 예정일 전 {deferredCount}통</p>
+                  <p className="text-xs text-ink-2">
+                    {[blockedCount > 0 && `정책 제한 ${blockedCount}통`, deferredCount > 0 && `예정일 전 ${deferredCount}통`].filter(Boolean).join(" · ")}
+                  </p>
                 )}
               </div>
               {status === "pending" ? (
@@ -490,7 +486,7 @@ export default function Review() {
         </Empty></div>
       ) : (
         <div onKeyDown={handleReviewKeydown} className="grid min-w-0 items-start border-y border-line bg-white lg:grid-cols-[minmax(14rem,28%)_minmax(0,1fr)]">
-          <QueuePanel title={guide.title} count={`${list.length}통`} caption="검토 우선순위 · 예정일 순" headingRef={queueHeading}
+          <QueuePanel title={QUEUE_TITLES[status]} count={`${list.length}통`} caption={status === "pending" ? "검토 우선순위 · 예정일 순" : undefined} headingRef={queueHeading}
             className={clsx("min-w-0 overflow-hidden rounded-none border-0 shadow-none [&>header]:bg-canvas lg:sticky lg:top-[var(--workspace-header-height,4rem)]", showMobileDetail && "hidden lg:block")}>
             <div className="scroll-thin lg:max-h-[max(8rem,calc(100dvh-var(--workspace-header-height,4rem)-5.5rem))] lg:overflow-y-auto">
               {list.map((r) => (
@@ -538,16 +534,12 @@ export default function Review() {
               <h1 className="min-w-0 flex-1 truncate text-sm font-medium lg:hidden" title={current?.subject}>
                 {current?.subject ?? "검토 상세"}
               </h1>
-              <p className="hidden flex-wrap items-center gap-1.5 text-xs text-ink-2 xl:flex">
-                <kbd className="kbd">J</kbd><kbd className="kbd">K</kbd> 이동
-                {status === "pending" && <><kbd className="kbd ml-1.5">A</kbd> 승인 <kbd className="kbd ml-1.5">E</kbd> 수정 <kbd className="kbd ml-1.5">S</kbd> 제외</>}
-              </p>
               <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
                 <span className="num whitespace-nowrap text-xs text-ink-2" role="status" aria-label={`${list.length}통 중 ${idx + 1}번째`}>{idx + 1} / {list.length}</span>
                 <Toolbar aria-label="검토 목록 이동" size="small" className="!p-0">
-                  <ToolbarButton appearance="subtle" aria-label="이전 메일" title="이전 메일" className="!min-h-11 !min-w-11 lg:!min-h-9 lg:!min-w-9"
+                  <ToolbarButton appearance="subtle" aria-label="이전 메일" aria-keyshortcuts="K" title="이전 메일 (K)" className="!min-h-11 !min-w-11 lg:!min-h-9 lg:!min-w-9"
                     icon={<ChevronLeft {...ACTION_ICON} />} disabled={idx <= 0 || act.isPending || save.isPending} onClick={() => stepMessage(-1)} />
-                  <ToolbarButton appearance="subtle" aria-label="다음 메일" title="다음 메일" className="!min-h-11 !min-w-11 max-sm:!p-0 lg:!min-h-9 lg:!min-w-9"
+                  <ToolbarButton appearance="subtle" aria-label="다음 메일" aria-keyshortcuts="J" title="다음 메일 (J)" className="!min-h-11 !min-w-11 max-sm:!p-0 lg:!min-h-9 lg:!min-w-9"
                     icon={<ChevronRight {...ACTION_ICON} />} disabled={idx + 1 >= list.length || act.isPending || save.isPending} onClick={() => stepMessage(1)}>
                     <span className="max-sm:sr-only">다음</span>
                   </ToolbarButton>
@@ -579,10 +571,10 @@ export default function Review() {
         <Dialog open onOpenChange={(_, data) => { if (!data.open) setConfirmation(null); }}>
           <DialogSurface>
             <DialogBody>
-              <DialogTitle>{confirmation.action === "send" ? "데모 발송 기록을 남길까요?" : "이 메일들을 일괄 승인할까요?"}</DialogTitle>
+              <DialogTitle>{confirmation.action === "send" ? "발송 기록을 남길까요?" : "이 메일들을 일괄 승인할까요?"}</DialogTitle>
               <DialogContent>
                 <strong>{confirmation.scope} · {Object.keys(confirmation.revisions).length}통</strong>
-                {confirmation.action === "send" && <p className="mt-2">{formatKoreanDate(confirmation.asOf, true)} 기준으로 이 메일들의 데모 발송 기록을 남깁니다.</p>}
+                {confirmation.action === "send" && <p className="mt-2">{formatKoreanDate(confirmation.asOf, true)}자로 발송 기록만 저장합니다.</p>}
               </DialogContent>
               <DialogActions>
                 <Button type="button" appearance="secondary" onClick={() => setConfirmation(null)}>취소</Button>
@@ -634,7 +626,7 @@ function Detail({ message: m, eventName, status, draft, pending, mutationPath, s
   const primaryFinding = status === "pending" || (status === "approved" && m.level === "block")
     ? m.findings.find((finding) => finding.level === m.level) ?? m.findings[0] : undefined;
   const otherFindings = primaryFinding ? m.findings.filter((finding) => finding !== primaryFinding) : [];
-  const statusLabel = status === "pending" ? "승인 대기" : status === "approved" ? "승인 완료" : status === "sent" ? "데모 발송 기록 완료" : "발송에서 제외";
+  const statusLabel = status === "pending" ? "승인 대기" : status === "approved" ? "승인 완료" : status === "sent" ? "기록 저장됨" : "발송에서 제외";
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareLink);
@@ -737,7 +729,7 @@ function Detail({ message: m, eventName, status, draft, pending, mutationPath, s
                   <dt className="font-medium">발송 예정일</dt>
                   <dd><time className="num" dateTime={m.scheduled_on}>{formatKoreanDate(m.scheduled_on, true)}</time></dd>
                   {status === "sent" && <>
-                    <dt className="font-medium">데모 기록일</dt>
+                    <dt className="font-medium">발송 기록일</dt>
                     <dd>{m.recorded_on ? <time className="num" dateTime={m.recorded_on}>{formatKoreanDate(m.recorded_on, true)}</time> : "기록 없음"}</dd>
                   </>}
                 </dl>

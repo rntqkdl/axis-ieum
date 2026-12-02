@@ -35,12 +35,6 @@ type Tab = "answers" | "questions" | "articles" | "planning";
 type QuestionScope = "all" | "sales" | "unmatched";
 const UNMATCHED = "unmatched";
 const UNMATCHED_SALES = "unmatched-sales";
-const TAB_DESCRIPTION: Record<Tab, string> = {
-  answers: "감사 메일에 쓰이는 공통 답변을 읽고 확인 상태를 기록하세요.",
-  questions: "참가자 질문의 분류를 바로잡고, 담당자 답변이 필요한 문의를 확인하세요.",
-  articles: "행사 뒤 보낼 안내 메일에 참고할 발행 글을 찾으세요.",
-  planning: "참가자가 많이 물은 주제와 이미 마련된 글을 비교하세요.",
-};
 
 export default function Content() {
   const { data, error, isLoading } = useApi<Data>("/api/content");
@@ -58,11 +52,11 @@ export default function Content() {
 
   return (
     <div className="min-w-0 max-w-[70rem]">
-      <PageHeader title="콘텐츠" description={TAB_DESCRIPTION[tab]} />
+      <PageHeader title="콘텐츠" />
       <Segmented<Tab> className="mb-5 w-full border-b border-line pb-2 max-sm:!grid max-sm:grid-cols-2 sm:gap-2" label="콘텐츠 보기" value={tab}
         onChange={(next) => setParams(next === "answers" ? {} : { tab: next })} options={[
-          { value: "answers", label: "공통 답변", count: needsReview },
-          { value: "questions", label: "확인할 질문", count: queue.data?.length },
+          { value: "answers", label: "공통 답변", count: tab === "answers" ? undefined : needsReview },
+          { value: "questions", label: "질문 분류", count: tab === "questions" ? undefined : queue.data?.length },
           { value: "articles", label: "발행 글" },
           { value: "planning", label: "콘텐츠 기획" },
         ]} />
@@ -75,11 +69,11 @@ export default function Content() {
       {tab === "articles" && (
         <section aria-labelledby="published-articles-title" className="min-w-0 border-t border-line-strong pt-4">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h2 id="published-articles-title" className="section-title !text-xl">발행 글 목록</h2>
+            <h2 id="published-articles-title" className="section-title !text-xl">후속 메일 참고 글</h2>
             <p className="text-sm text-ink-2"><span className="num font-semibold text-ink">{data.articles.length}편</span> · 최신 발행순</p>
           </header>
           {!data.articles.length ? <Empty title="등록된 발행 글이 없습니다" /> : (
-            <ul aria-label="발행 글 목록" className="divide-y divide-line border-y border-line">
+            <ul className="divide-y divide-line border-y border-line">
               {data.articles.map((article) => (
                 <li key={article.article_no} className="grid min-w-0 items-baseline gap-1 py-4 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] sm:gap-6">
                   <div className="min-w-0">
@@ -136,10 +130,10 @@ function QuestionWorkspace({ answers, queue, queueError, queueLoading, scope, on
         <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 sm:px-5">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             <h2 id="question-review-title" ref={queueTitle} tabIndex={-1} className="section-title">확인이 필요한 질문</h2>
-            {queue && <span className="num text-sm font-medium text-ink-2">{questions.length}건</span>}
+            {queue && <span role="status" className="sr-only">검토할 질문 {questions.length}건</span>}
           </div>
           <Link to={{ search, hash: "#question-composer-title" }}
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline">
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline min-[1100px]:hidden">
             새 질문 분류<ArrowRight size={15} aria-hidden="true" />
           </Link>
         </header>
@@ -356,11 +350,11 @@ function Answers({ answers, view, onViewChange }: {
     <section aria-labelledby="answer-review-title" className="min-w-0 border-t border-line-strong pt-4">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div>
-          <h2 id="answer-review-title" className="section-title !text-xl">답변 검수</h2>
-          <p className="num mt-0.5 text-sm text-ink-2"><span className="font-medium text-info">검수 필요 {eligible - reviewed}종</span> · 완료 {reviewed}종</p>
+          <h2 id="answer-review-title" className="section-title !text-xl">감사 메일 답변 검수</h2>
+          <p className="num mt-0.5 text-sm text-ink-2">검수 완료 {reviewed}종</p>
         </div>
         <Segmented<"all" | "pending"> label="답변 검수 상태" value={view} onChange={onViewChange} options={[
-          { value: "all", label: "전체" }, { value: "pending", label: "검수 필요" },
+          { value: "all", label: "전체" }, { value: "pending", label: "검수 필요", count: eligible - reviewed },
         ]} />
       </header>
       <div className="divide-y divide-line border-y border-line">

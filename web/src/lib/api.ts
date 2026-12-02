@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { EventTimes, WeekScheduleItem } from "./schedule";
+import { todayInSeoul, type EventTimes, type WeekScheduleItem } from "./schedule";
 export type { WeekScheduleItem } from "./schedule";
 
 export const AsOfContext = createContext<{ asOf: string; setAsOf: (v: string) => void }>({
-  asOf: "2026-09-30",
+  asOf: todayInSeoul(),
   setAsOf: () => {},
 });
 export const useAsOf = () => useContext(AsOfContext);

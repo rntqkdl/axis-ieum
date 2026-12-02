@@ -25,7 +25,7 @@ export function eventWork(event: EventRow, asOf: string): EventWork {
   }
   if (event.mail_ready) {
     return {
-      kind: "mail-due", label: "발송 기록 남기기", detail: `발송 가능 승인분 ${event.mail_ready}통 · 데모`,
+      kind: "mail-due", label: "발송 기록 남기기", detail: `승인된 메일 ${event.mail_ready}통`,
       to: review + "&status=approved&due=1", priority: 1,
     };
   }
@@ -40,7 +40,7 @@ export function eventWork(event: EventRow, asOf: string): EventWork {
     && (!event.followups_checked_on || event.followups_checked_on < followupDue);
   if (needsFollowup && followupDue <= asOf) {
     return {
-      kind: "followup", label: "후속 글 확인", detail: `D+14 기준 ${fmtDate(followupDue)} · 관심 주제 새 글`,
+      kind: "followup", label: "후속 글 확인", detail: `확인 기한 ${fmtDate(followupDue)}`,
       to: program + "#followup", priority: 3,
     };
   }
@@ -59,13 +59,13 @@ export function eventWork(event: EventRow, asOf: string): EventWork {
   if (event.approved > 0) {
     return {
       kind: "mail-approved", label: "승인 메일 확인",
-      detail: event.next_approved_on ? `다음 발송 예정일 ${fmtDate(event.next_approved_on)}` : `승인 ${event.approved}통 · 예정일과 정책 확인`,
+      detail: event.next_approved_on ? `다음 발송 예정일 ${fmtDate(event.next_approved_on)}` : `승인 ${event.approved}통`,
       to: review + "&status=approved", priority: 6,
     };
   }
   if (needsFollowup) {
     return {
-      kind: "followup-wait", label: "후속 일정 보기", detail: `D+14 예정일 ${fmtDate(followupDue)}`,
+      kind: "followup-wait", label: "후속 일정 보기", detail: `확인 예정일 ${fmtDate(followupDue)}`,
       to: program + "#followup", priority: 6,
     };
   }
