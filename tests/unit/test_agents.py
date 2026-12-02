@@ -14,7 +14,7 @@ from ieum.agents.llm import AnthropicClient, GeminiClient, OpenAIClient, describ
 from ieum.agents.note_triage import NoteTriageAgent, rule_triage as note_rule, triage_note
 from ieum.agents.question_triage import QuestionTriageAgent, rule_triage as question_rule, triage_question
 from ieum.connectors import registration_admin as integration
-from ieum.core import scoring
+from ieum.core import pipeline, scoring
 from ieum.core.records import StaffNote, build_registry, question_id_for
 from ieum.settings import question_map
 from ieum.storage import store
@@ -91,8 +91,8 @@ def test_note_llm_rejects_non_text_evidence(db, kind):
     assert result.status == "rejected" and result.output["request"] == "none"
 
 
-def test_note_request_makes_p1_without_the_checkbox(registry):
-    """'후속 연락 약속'을 체크하지 않았어도 메모에 요청이 있으면 P1입니다 (사례 4)."""
+def test_legacy_note_request_preserves_p1_without_the_checkbox(registry):
+    """검토 상태 도입 전 저장된 요청은 기존 P1 근거를 유지합니다."""
     p = next(p for p in registry.people.values() if p.attended_events and not p.contacts and not p.surveys)
     as_of = date(2026, 9, 30)
     before = scoring.score(p, registry, as_of)
@@ -304,13 +304,13 @@ def test_provider_selection(monkeypatch):
 
 # 5. API (FastAPI가 설치된 환경에서만)
 
-def test_api_note_detects_request_and_hands_off(tmp_path, monkeypatch):
+def test_api_note_detects_request_and_waits_for_confirmation(tmp_path, monkeypatch):
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
     from ieum.api import app as api
     monkeypatch.setattr(store, "default_path", lambda: tmp_path / "api.db")
-    api.refresh()
+    monkeypatch.setenv("AGENT_MODE", "rule")
     c = TestClient(api.app)
     row = {"name": "신규 참가자", "email": "new@acme.example", "company": "(주)에이크미", "title": "인사팀장",
            "question": "다른 회사는 AI 사용 금지를 어떻게 풀었나요?", "consent_marketing": True}
@@ -321,12 +321,109 @@ def test_api_note_detects_request_and_hands_off(tmp_path, monkeypatch):
     c.post("/api/checkin/E07?as_of=2026-10-22", json={"code": r["tickets"][0]["code"]})
     out = c.post("/api/notes/E07?as_of=2026-10-22",
                  json={"email": "new@acme.example", "note": "소개서 보내 달라고 하심", "follow_up": False}).json()
-    assert out["detected"] == "brochure" and out["handed_off"] and out["mode"] == "rule"
-    lead = next(l for l in c.get("/api/leads?as_of=2026-10-22").json() if l["email"] == "new@acme.example")
-    assert lead["priority"] == 1
+    assert out["detected"] == "brochure" and not out["handed_off"] and out["mode"] == "rule"
+    assert out["confirmation_status"] == "pending" and out["lead_result"] is None
+    pending, = c.get("/api/notes/E07/pending", params={"email": "New@Acme.Example"}).json()["items"]
+    assert pending["note_id"] == out["note_id"] and pending["evidence"] == "소개서 보내 달라고 하심"
+    assert not any(l["email"] == row["email"] for l in c.get("/api/leads?as_of=2026-10-22").json())
+
+    url = f"/api/notes/E07/{out['note_id']}/review"
+    assert c.post(url, params={"as_of": "2026-10-21"}, json={"decision": "confirm"}).status_code == 409
+    assert c.post(url.replace("E07", "E06"), params={"as_of": "2026-10-23"},
+                  json={"decision": "confirm"}).status_code == 404
+    confirmed = c.post(url, params={"as_of": "2026-10-23"}, json={"decision": "confirm"}).json()
+    assert confirmed["confirmation_status"] == "confirmed" and confirmed["lead_result"] == "new"
+    replayed = c.post(url, params={"as_of": "2026-10-24"}, json={"decision": "confirm"}).json()
+    assert replayed == confirmed | {"replayed": True}
+    assert c.post(url, params={"as_of": "2026-10-24"}, json={"decision": "dismiss"}).status_code == 409
+    lead, = [l for l in c.get("/api/leads?as_of=2026-10-23").json() if l["email"] == row["email"]]
+    assert lead["priority"] == 1 and lead["due_on"] == "2026-10-30"
+    assert not c.get("/api/notes/E07/pending").json()["items"]
     actions = [e["action"] for e in c.get("/api/audit").json()["entries"]]
     assert "note.add" in actions and "integration.registrations" in actions
+    assert actions.count("note.confirmed") == 1
     assert c.get("/api/agents").json()["llm"]["mode"] == "rule"
+
+
+def test_api_promise_evidence_and_dismissed_detection_do_not_change_score(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from ieum.api import app as api
+
+    monkeypatch.setattr(store, "default_path", lambda: tmp_path / "notes.db")
+    monkeypatch.setenv("AGENT_MODE", "rule")
+    email = "onsite@example.test"
+    client = TestClient(api.app)
+    registered = client.post("/api/integrations/registrations/E07", json={"rows": [
+        {"email": email, "name": "현장 참가자", "company": "테스트 회사"},
+    ]}).json()
+    assert client.post("/api/checkin/E07?as_of=2026-10-22",
+                       json={"code": registered["tickets"][0]["code"]}).status_code == 200
+
+    false_positive = client.post("/api/notes/E07?as_of=2026-10-22", json={
+        "email": email, "note": "가격표 보여드림. 별도 요청은 없었음.",
+    }).json()
+    assert false_positive["detected"] == "quote" and false_positive["confirmation_status"] == "pending"
+    url = f"/api/notes/E07/{false_positive['note_id']}/review?as_of=2026-10-23"
+    dismissed = client.post(url, json={"decision": "dismiss"}).json()
+    assert dismissed["confirmation_status"] == "dismissed" and dismissed["lead_result"] is None
+    assert client.post(url, json={"decision": "dismiss"}).json() == dismissed | {"replayed": True}
+
+    promise = client.post("/api/notes/E07?as_of=2026-10-22", json={
+        "email": email, "note": "다시 연락드리기로 함.",
+    }).json()
+    assert promise["detected"] is None and promise["follow_up_promised"]
+    assert promise["confirmation_status"] == "pending" and promise["evidence"] == "다시 연락드리기로 함"
+    pending, = client.get("/api/notes/E07/pending").json()["items"]
+    assert pending["note_id"] == promise["note_id"] and pending["follow_up_promised"]
+
+    with store.connect() as conn:
+        registry, cache = api._registry_state(conn)
+        day = date(2026, 10, 23)
+        score = scoring.score(registry.people[email], registry, day)
+        assert score.tier != 1 and not score.qualified
+        pipeline.sweep_leads(conn, registry, cache, day)
+        assert store.primary_handoff(conn, email) is None
+    confirmed = client.post(f"/api/notes/E07/{promise['note_id']}/review?as_of=2026-10-24",
+                            json={"decision": "confirm"}).json()
+    assert confirmed["lead_result"] == "new"
+    with store.connect() as conn:
+        registry, cache = api._registry_state(conn)
+        assert cache.scores(date(2026, 10, 23))[email].tier != 1
+        assert cache.scores(date(2026, 10, 24))[email].tier == 1
+
+
+def test_api_reviewed_unmatched_sales_question_enters_lead_sweep(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from ieum.api import app as api
+
+    monkeypatch.setattr(store, "default_path", lambda: tmp_path / "questions.db")
+    monkeypatch.setenv("AGENT_MODE", "rule")
+    client = TestClient(api.app)
+    email = "unmatched-sales@example.test"
+    text = "별빛 전용 교육 비용을 계약으로 묶어서 계산해 주시나요?"
+    row = {"email": email, "name": "질문 남긴 참가자", "company": "테스트 회사", "question": text}
+    registration = client.post("/api/integrations/registrations/E07", json={"rows": [row]}).json()
+    triaged, = registration["triaged_questions"]
+    assert triaged["question_id"] is None and triaged["needs_sales"] is True
+    assert client.post("/api/checkin/E07?as_of=2026-10-22",
+                       json={"code": registration["tickets"][0]["code"]}).status_code == 200
+    with store.connect() as conn:
+        assert text not in store.form_data(conn)["unmatched_sales"]
+        assert store.primary_handoff(conn, email) is None
+    path = "/api/agents/question-triage/review"
+    body = {"text": text, "question_id": None, "needs_sales": True}
+    assert client.post(path, params={"as_of": "2026-10-24"}, json=body).json() == {"ok": True}
+    assert client.post(path, params={"as_of": "2026-10-25"}, json=body).json() == {"ok": True}
+    with store.connect() as conn:
+        form = store.form_data(conn)
+        assert text not in form["triage"] and form["unmatched_sales"][text] == date(2026, 10, 24)
+        registry, cache = api._registry_state(conn, form)
+        attendance = registry.people[email].attendance_for("E07")
+        assert attendance.question_id is None and attendance.unmatched_sales_by(date(2026, 10, 24))
+        assert not cache.scores(date(2026, 10, 23))[email].qualified
+        assert cache.scores(date(2026, 10, 24))[email].qualified
+    lead, = [r for r in client.get("/api/leads?as_of=2026-10-25").json() if r["email"] == email]
+    assert lead["priority"] == 4 and lead["created_on"] == "2026-10-24"
 
 
 def test_api_rejects_unsigned_requests_when_secret_is_set(tmp_path, monkeypatch):
@@ -336,7 +433,6 @@ def test_api_rejects_unsigned_requests_when_secret_is_set(tmp_path, monkeypatch)
     from ieum.api import app as api
     monkeypatch.setattr(store, "default_path", lambda: tmp_path / "api.db")
     monkeypatch.setenv("IEUM_HOOK_SECRET", "s3cret")
-    api.refresh()
     c = TestClient(api.app)
     body = json.dumps({"rows": []}).encode()
     assert c.post("/api/integrations/registrations/E07", content=body).status_code == 401

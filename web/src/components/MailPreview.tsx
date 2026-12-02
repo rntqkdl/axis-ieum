@@ -23,7 +23,7 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
     if (lines.length === 3 && lines[1].startsWith("· ") && URL_RE.test(lines[2].trim())) { blocks.push(article(lines[1], lines[2], lines[0])); return; }
     if (para.startsWith("행사 전에 남겨 주신")) {
       blocks.push(
-        <div key={i} className="rounded-r-md border-l-[3px] border-brand bg-brand-50 px-3 py-3 sm:px-4">
+        <div key={i} className="border-l-[3px] border-brand bg-brand-50 px-3 py-3 sm:px-4">
           {annotate && <Tag>{para.includes("담당자가 내용을 확인한 뒤") ? "영업 답변 예정" : "질문 답변"}</Tag>}
           <p>{para}</p>
         </div>);
@@ -33,16 +33,16 @@ export default function MailPreview({ subject, body, to, date, name, title, anno
     let rest = para;
     const salute = name && title ? `${name} ${title}님` : null;
     if (annotate && salute && rest.startsWith(salute)) {
-      nodes.push(<mark key="n" className="rounded bg-info-bg px-0.5 text-ink">{salute}</mark>);
+      nodes.push(<mark key="n" className="bg-info-bg px-0.5 text-ink">{salute}</mark>);
       rest = rest.slice(salute.length);
     }
     const repeat = annotate ? rest.match(/지난 [^.]+?에 이어 다시 찾아 주셔서 더욱 감사합니다\./) : null;
     if (repeat) {
       const [a, b] = rest.split(repeat[0]);
-      nodes.push(a, <mark key="r" className="rounded bg-warn-bg px-0.5 text-ink">{repeat[0]}</mark>, b);
+      nodes.push(a, <mark key="r" className="bg-warn-bg px-0.5 text-ink">{repeat[0]}</mark>, b);
     } else if (annotate && rest.includes("survey.ieumlearning")) {
       const [before, url, after] = rest.split(/(https:\/\/survey\.\S+)/);
-      nodes.push(before, <mark key="s" className="break-all rounded bg-subtle px-0.5 text-ink">{url}</mark>, after);
+      nodes.push(before, <mark key="s" className="break-all bg-subtle px-0.5 text-ink">{url}</mark>, after);
     } else {
       nodes.push(rest);
     }

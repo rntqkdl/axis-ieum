@@ -1,11 +1,13 @@
 import { lightTheme as theme } from "../lib/theme";
 
+type StackPart = { label: string; value: number; color: string };
+
 export function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-2">
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: i.color }} />{i.label}
+          <span aria-hidden="true" className="size-2.5" style={{ background: i.color }} />{i.label}
         </span>
       ))}
     </div>
@@ -13,36 +15,52 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
 }
 
 export const MIX_COLORS = {
-  explicit: theme.colorBrandBackground, inferred: theme.colorPalettePurpleBorderActive, generic: theme.colorNeutralForeground3,
+  explicit: theme.colorBrandBackground, inferred: theme.colorPaletteTealBorderActive, generic: theme.colorNeutralForeground3,
 } as const;
 export const MIX_LABELS = { explicit: "본인 신호", inferred: "직함 추정", generic: "일반 안내" } as const;
 export const CONTENT_SHARE_COLORS = { attendees: theme.colorBrandBackground, articles: theme.colorPaletteTealBorderActive } as const;
 const MIX_KEYS = Object.keys(MIX_COLORS) as (keyof typeof MIX_COLORS)[];
 
-/** 행사별 발송 메일 구성 (본인 신호 / 직함 추정 / 일반 안내). 막대 길이는 발송 수. */
-export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Record<keyof typeof MIX_COLORS, number> }[] }) {
-  const max = Math.max(...rows.map((r) => r.mix.explicit + r.mix.inferred + r.mix.generic), 1);
+export function GoalComparison({ value, target }: { value: number; target: number }) {
+  return (
+    <div aria-hidden="true" className="pt-1">
+      <div className="relative h-2 bg-subtle">
+        <div className="h-full bg-brand" style={{ width: `${value}%` }} />
+        <div className="absolute -top-0.5 h-3 w-0.5 bg-ink ring-1 ring-white"
+          style={{ left: `clamp(0px, calc(${target}% - 1px), calc(100% - 2px))` }} />
+      </div>
+      <div className="num mt-1 flex justify-between text-xs leading-4 text-ink-2"><span>0%</span><span>100%</span></div>
+    </div>
+  );
+}
+
+/** 각 행사 기록에서 구분별 발송 비중. */
+export function EventMix({ rows }: { rows: { id: string; label: string; sub: string; mix: Record<keyof typeof MIX_COLORS, number> }[] }) {
   return (
     <ul className="divide-y divide-line">
-      {rows.map((r) => {
-        const total = r.mix.explicit + r.mix.inferred + r.mix.generic;
+      {rows.map((row) => {
+        const parts = MIX_KEYS.map((key) => ({ label: MIX_LABELS[key], value: row.mix[key], color: MIX_COLORS[key] }));
+        const total = parts.reduce((sum, part) => sum + part.value, 0);
         return (
-          <li key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-4 first:pt-0 last:pb-0">
-            <div className="min-w-0"><p className="break-words text-base font-semibold leading-6">{r.label}</p><p className="mt-0.5 text-xs text-ink-2">{r.sub}</p></div>
-            <p className="num text-right text-sm">
-              <span className="font-semibold">{total ? `${Math.round((r.mix.explicit / total) * 100)}%` : "—"}</span>
-              <span className="ml-1.5 text-ink-3">{total}통</span>
-            </p>
-            <div aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded bg-subtle">
-              <div className="flex h-full overflow-hidden rounded" style={{ width: `${(total / max) * 100}%` }}>
-                {MIX_KEYS.filter((key) => r.mix[key] > 0).map((key) => (
-                  <span key={key} style={{ flex: r.mix[key], background: MIX_COLORS[key] }} />
-                ))}
+          <li key={row.id} className="py-3.5 first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="break-words text-sm font-semibold leading-5 sm:text-base">{row.label}</p>
+                <p className="mt-0.5 text-xs leading-4 text-ink-2">{row.sub}</p>
               </div>
+              <p className="text-sm leading-5 text-ink-2">{total > 0 ? <>전체 <span className="num font-semibold text-ink">{total}통</span></> : "발송 기록 없음"}</p>
             </div>
-            <p className="num col-span-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
-              {MIX_KEYS.map((key) => <span key={key}>{MIX_LABELS[key]} {r.mix[key]}</span>)}
-            </p>
+            {total > 0 && <div className="mt-2">
+              <StackTrack parts={parts} />
+              <p className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-4 text-ink-2">
+                {parts.map((part) => (
+                  <span key={part.label} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2" style={{ backgroundColor: part.color }} />
+                    {part.label} {part.value}통{part.label === MIX_LABELS.explicit && ` (${Math.round((part.value / total) * 100)}%)`}
+                  </span>
+                ))}
+              </p>
+            </div>}
           </li>
         );
       })}
@@ -50,48 +68,52 @@ export function EventMix({ rows }: { rows: { label: string; sub: string; mix: Re
   );
 }
 
-/** 생애주기: 첫 단계(참석자) 대비 너비와 비율.
- *  영업 전달에는 MQL이 아닌 명시적 요청자도 들어가므로, 앞 단계 대비 전환율은 쓰지 않습니다. */
-export function Funnel({ stages }: { stages: { label: string; count: number }[] }) {
-  const top = stages[0]?.count ?? 0;
+export function AttendanceStages({ stages }: { stages: { label: string; count: number }[] }) {
+  const base = stages[0]?.count ?? 0;
   return (
-    <div className="space-y-3">
-      {stages.map((s, i) => {
-        const ratio = top ? (s.count / top) * 100 : 0;
+    <dl className="space-y-3">
+      {stages.map((stage, index) => {
+        const ratio = base ? (stage.count / base) * 100 : 0;
         return (
-          <div key={s.label} className="grid grid-cols-[minmax(4rem,0.8fr)_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
-            <div className="break-words text-sm leading-5 text-ink-2">{s.label}</div>
-            <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-subtle">
-              <div className={i === 0 ? "h-full rounded bg-brand-100" : "h-full rounded bg-brand"}
-                style={{ width: `${Math.min(100, ratio)}%` }} />
-            </div>
-            <div className="num text-right text-xs">
-              <span className="font-semibold">{s.count}명</span>
-              <span className="ml-1 text-ink-3">{top ? (i > 0 ? `${ratio.toFixed(1)}%` : "기준") : "—"}</span>
-            </div>
+          <div key={stage.label} className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 ${base > 0 ? "pb-3.5" : ""}`}>
+            <dt className="break-words text-sm leading-5 text-ink-2">{stage.label}</dt>
+            <dd className="num text-right text-sm font-semibold">{stage.count}명
+              {base > 0 && index > 0 && <span className="ml-1.5 text-xs font-normal text-ink-2">{ratio.toFixed(1)}%</span>}
+              {base > 0 && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2 overflow-hidden bg-subtle">
+                <div className={`h-full ${index === 0 ? "bg-brand-100" : "bg-brand"}`} style={{ width: `${ratio}%` }} />
+              </div>}
+            </dd>
           </div>
         );
       })}
+    </dl>
+  );
+}
+
+function StackTrack({ parts }: { parts: StackPart[] }) {
+  return (
+    <div aria-hidden="true" className="flex h-3 overflow-hidden bg-subtle">
+      {parts.filter((part) => part.value > 0).map((part) => (
+        <span key={part.label} className="min-w-0 basis-0" style={{ flexGrow: part.value, backgroundColor: part.color }} />
+      ))}
     </div>
   );
 }
 
-/** 한 줄 구성 막대 (명시 신호 / 추정 / 일반). */
-export function StackBar({ parts }: { parts: { label: string; value: number; color: string }[] }) {
-  const total = parts.reduce((s, p) => s + p.value, 0) || 1;
+export function StackBar({ parts, unit }: { parts: StackPart[]; unit: string }) {
   return (
     <div>
-      <div className="flex h-2.5 rounded-full overflow-hidden gap-[2px] bg-white">
-        {parts.filter((p) => p.value > 0).map((p) => <div key={p.label} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-        {parts.map((p) => (
-          <div key={p.label} className="text-xs">
-            <div className="flex items-center gap-1.5 text-ink-3"><span className="w-2 h-2 rounded-[2px]" style={{ background: p.color }} />{p.label}</div>
-            <div className="num font-semibold text-ink mt-0.5">{p.value}<span className="text-ink-3 font-normal ml-1">{Math.round((p.value / total) * 100)}%</span></div>
+      <StackTrack parts={parts} />
+      <dl className="mt-2.5 grid min-w-0 gap-x-4 gap-y-1 text-xs leading-4 min-[380px]:grid-cols-[repeat(3,minmax(0,1fr))]">
+        {parts.map((part) => (
+          <div key={part.label} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <dt className="inline-flex items-center gap-1.5 text-ink-2">
+              <span aria-hidden="true" className="size-2 shrink-0" style={{ backgroundColor: part.color }} />{part.label}
+            </dt>
+            <dd className="num shrink-0 font-semibold">{part.value}{unit}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
@@ -112,9 +134,9 @@ export function ShareCompare({ rows }: { rows: { label: string; a: number; b: nu
               </p>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-3 gap-y-1">
-              <div aria-hidden="true" className="h-1.5 rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${(r.a / max) * 100}%`, background: CONTENT_SHARE_COLORS.attendees }} /></div>
+              <div aria-hidden="true" className="h-1.5 bg-subtle"><div className="h-full" style={{ width: `${(r.a / max) * 100}%`, background: CONTENT_SHARE_COLORS.attendees }} /></div>
               <p className="num whitespace-nowrap text-right text-xs text-ink-2"><span className="sr-only">참석자 </span>{r.a}% · {r.aRaw}명</p>
-              <div aria-hidden="true" className="h-1.5 rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${(r.b / max) * 100}%`, background: CONTENT_SHARE_COLORS.articles }} /></div>
+              <div aria-hidden="true" className="h-1.5 bg-subtle"><div className="h-full" style={{ width: `${(r.b / max) * 100}%`, background: CONTENT_SHARE_COLORS.articles }} /></div>
               <p className="num whitespace-nowrap text-right text-xs text-ink-2"><span className="sr-only">발행 글 </span>{r.b}% · {r.bRaw}편</p>
             </div>
           </div>

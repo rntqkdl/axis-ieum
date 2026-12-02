@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useId, type ReactNode, type Ref } from "react";
 import {
   Badge as FluentBadge, MessageBar, MessageBarBody, MessageBarTitle, Spinner,
-  Toast, Toaster, ToastTitle, ToggleButton, useToastController, type BadgeProps,
+  Toast, Toaster, ToastTitle, useToastController, type BadgeProps,
 } from "@fluentui/react-components";
 import clsx from "clsx";
-import { ArrowRight, CheckCircle2, Info, TriangleAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, TriangleAlert } from "lucide-react";
 import type { Level } from "../lib/api";
 
 export function PageHeader({ title, description, actions }: {
@@ -83,39 +83,6 @@ export function MetricGroup({ title, scope, children, cols }: { title: string; s
   );
 }
 
-/** 목표가 있는 지표: 현재 실적, 목표 눈금, 결과를 한곳에 표시합니다. */
-export function TargetMetric({ eyebrow, label, definition, value, progress, target, targetLabel, gapText, detail,
-  emphasis = false, hasData = true, contained = true }: {
-  eyebrow?: string; label: string; definition: string; value: string;
-  progress: number; target: number; targetLabel: string; gapText: string; detail: ReactNode;
-  emphasis?: boolean; hasData?: boolean; contained?: boolean;
-}) {
-  const met = progress >= target;
-  const progressColor = met ? (emphasis ? "bg-brand" : "bg-ink-3") : "bg-warn";
-  return (
-    <div className={clsx("min-w-0 bg-white", contained && "card", emphasis ? "p-5 sm:p-6" : "px-4 py-4 sm:px-5")} title={definition}>
-      {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-      <div className={clsx("flex min-w-0 items-center gap-1.5 font-medium text-ink-2", emphasis ? "text-base" : "text-xs")}>
-        <span>{label}</span><Info size={14} aria-hidden="true" className="shrink-0 text-ink-3" />
-      </div>
-      <div className={emphasis ? "mt-3" : "mt-2"}>
-        <span className={clsx("num font-semibold", emphasis ? "text-[44px] leading-[48px]" : "text-[28px] leading-8")}>{value}</span>
-      </div>
-      <div aria-hidden="true" className="relative mb-2 mt-3">
-        <div className={clsx("overflow-hidden rounded-full bg-line", emphasis ? "h-2" : "h-1.5")}>
-          {hasData && <div className={clsx("h-full rounded-full", progressColor)} style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />}
-        </div>
-        <div className="absolute -bottom-1 -top-1 w-0.5 rounded bg-ink" style={{ left: `clamp(0px, calc(${target}% - 1px), calc(100% - 2px))` }} />
-      </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
-        <span className="min-w-0 text-ink-3">{detail}</span>
-        <span className="text-ink-2 shrink-0">목표 <b className="num font-semibold">{targetLabel}</b></span>
-      </div>
-      {hasData && gapText && <div className={clsx("mt-2 text-xs font-medium", met ? "text-good" : "text-warn")}>{gapText}</div>}
-    </div>
-  );
-}
-
 const TONES = {
   neutral: "subtle", brand: "brand", good: "success", warn: "warning",
   bad: "danger", info: "informative", dark: "important",
@@ -126,7 +93,7 @@ export function Badge({ children, tone = "neutral", className, dot }: {
   children: ReactNode; tone?: Tone; className?: string; dot?: boolean;
 }) {
   return (
-    <FluentBadge shape="rounded" color={TONES[tone]} appearance={tone === "dark" ? "filled" : "tint"}
+    <FluentBadge shape="square" color={TONES[tone]} appearance={tone === "dark" ? "filled" : "tint"}
       className={clsx("whitespace-nowrap", className)}
       icon={dot ? <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> : undefined}>
       {children}
@@ -135,8 +102,8 @@ export function Badge({ children, tone = "neutral", className, dot }: {
 }
 
 export const LEVEL: Record<Level, { label: string; tone: Tone }> = {
-  auto: { label: "자동 승인", tone: "good" },
-  review: { label: "검토 필요", tone: "warn" },
+  auto: { label: "일괄 승인 가능", tone: "good" },
+  review: { label: "개별 검토", tone: "warn" },
   block: { label: "수정 필요", tone: "bad" },
 };
 export function LevelBadge({ level }: { level: Level }) {
@@ -151,11 +118,11 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
     <div role={label ? "group" : undefined} aria-label={label}
       className={clsx("inline-flex max-w-full flex-wrap items-center gap-1", className)}>
       {options.map((o) => (
-        <ToggleButton key={o.value} type="button" checked={value === o.value} onClick={() => onChange(o.value)}
-          appearance="subtle" isAccessible className="!min-h-11 !min-w-0 max-w-full !whitespace-normal !text-left [word-break:keep-all] sm:!min-h-9">
+        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
+          className="inline-flex min-h-11 min-w-0 max-w-full items-center justify-center whitespace-normal rounded-sm border border-transparent px-3 py-1.5 text-left text-sm font-medium leading-snug text-ink-2 transition-colors [word-break:keep-all] hover:bg-subtle hover:text-ink aria-pressed:border-brand/40 aria-pressed:bg-brand-50 aria-pressed:font-semibold aria-pressed:text-info aria-pressed:hover:bg-brand-50 motion-reduce:transition-none forced-colors:aria-pressed:border-[Highlight] sm:min-h-9">
           {o.label}
           {o.count !== undefined && <span className="num ml-1.5">{o.count}</span>}
-        </ToggleButton>
+        </button>
       ))}
     </div>
   );
@@ -191,7 +158,7 @@ export function TableScroll({ label, children, className }: { label: string; chi
 export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-14 px-6">
-      <div className="w-10 h-10 rounded-full bg-canvas border border-line flex items-center justify-center text-ink-3 mb-3">
+      <div className="mb-3 grid size-10 place-items-center border-b border-line text-ink-3">
         {icon ?? <CheckCircle2 size={18} />}
       </div>
       <div className="font-semibold text-sm">{title}</div>
@@ -226,8 +193,8 @@ export function ScoreBar({ score, compact }: { score: number; compact?: boolean 
   return (
     <div className="flex items-center gap-2">
       <span className={clsx("num font-semibold", compact ? "text-xs w-6" : "text-sm w-7")}>{score}</span>
-      <div className={clsx("rounded-full bg-subtle overflow-hidden", compact ? "w-14 h-1" : "w-20 h-1.5")}>
-        <div className={clsx("h-full rounded-full", tone)} style={{ width: `${Math.min(100, score)}%` }} />
+      <div className={clsx("overflow-hidden bg-subtle", compact ? "w-14 h-1" : "w-20 h-1.5")}>
+        <div className={clsx("h-full", tone)} style={{ width: `${Math.min(100, score)}%` }} />
       </div>
     </div>
   );
@@ -269,7 +236,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <Toaster toasterId={toasterId} position="bottom-end" limit={3} />
+      <Toaster toasterId={toasterId} position="bottom-end" limit={3}
+        className="max-sm:!bottom-[calc(1rem+var(--workspace-bottom-nav-height,0px))]" />
     </ToastCtx.Provider>
   );
 }
@@ -280,3 +248,8 @@ export function fmtDate(iso: string | null | undefined, withYear = false) {
   return withYear ? `${y}.${m}.${d}` : `${m}.${d}`;
 }
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+export function formatGoalPct(value: number, goal: number) {
+  const rounded = Number(value.toFixed(1));
+  return value < goal && rounded >= goal ? `<${goal}%` : `${rounded}%`;
+}

@@ -25,6 +25,7 @@ KIND_LABELS = {
     KIND_INVITE: "동료 동반 초대 요청",
 }
 ROLE_PHRASE = {"후원자": "대표님·임원분", "구매자": "인사·교육 담당자분"}
+SALES_REFERRAL = "담당자가 내용을 확인한 뒤 따로 연락드려 답을 드리겠습니다."
 
 
 @dataclass
@@ -47,8 +48,8 @@ def survey_token(email: str, event_id: str) -> str:
     return hashlib.sha1(f"{event_id}:{email}".encode()).hexdigest()[:10]
 
 
-def _salutation(person: Person) -> str:
-    return f"{person.name} {person.title}님" if person.title else f"{person.name} 담당자님"
+def _salutation(name: str, title: str) -> str:
+    return f"{name} {title}님" if title else f"{name} 담당자님"
 
 
 def _article_lines(article: dict) -> str:
@@ -57,20 +58,21 @@ def _article_lines(article: dict) -> str:
 
 def _previous_event(person: Person, event_id: str, registry: Registry) -> dict | None:
     this_date = registry.event(event_id)["event_date"]
-    earlier = [registry.event(e) for e in person.attended_events if e != event_id]
-    earlier = [e for e in earlier if e["event_date"] < this_date]
+    earlier = [registry.event(a.event_id) for a in person.attendances
+               if a.attended_by(this_date) and registry.event(a.event_id)["event_date"] < this_date]
     return max(earlier, key=lambda e: e["event_date"]) if earlier else None
 
 
 def compose(person: Person, event_id: str, registry: Registry, send_date: date,
-            sent_articles: set[int] = frozenset()) -> Draft | None:
+            sent_articles: set[int] = frozenset(), *, known_on: date | None = None) -> Draft | None:
     """sent_articles: 이 사람에게 이미 보냈거나 보낼 예정인 글. 같은 글을 두 번 보내지 않습니다."""
     cfg = rules()
     event = registry.event(event_id)
+    cutoff = min(known_on, send_date) if known_on else send_date
     attendance = person.attendance_for(event_id)
-    if attendance is None:
+    if attendance is None or not attendance.consent_ops or event["event_date"] > cutoff:
         return None
-    if attendance.attended:
+    if attendance.attended_by(cutoff):
         kind = KIND_THANKS if person.consent else KIND_THANKS_OPS
     elif person.consent:
         kind = KIND_ABSENT
@@ -78,8 +80,12 @@ def compose(person: Person, event_id: str, registry: Registry, send_date: date,
         return None  # 불참 + 미동의: 보낼 운영 안내가 없음
 
     name = event["event_name"]
+    profile = next((p for p in reversed(person.profiles)
+                    if p.event_id == event_id and p.event_date and p.event_date <= cutoff), None)
+    profile = profile or person.profile_at(cutoff)
+    recipient_name, title = (profile.name, profile.title) if profile else (person.name, person.title)
     tags: list[str] = []
-    paragraphs = [f"{_salutation(person)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다."]
+    paragraphs = [f"{_salutation(recipient_name, title)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다."]
     if kind == KIND_ABSENT:
         paragraphs.append(cfg["absent_tone"].format(event_name=name))
     else:
@@ -91,24 +97,25 @@ def compose(person: Person, event_id: str, registry: Registry, send_date: date,
         paragraphs.append(opening)
 
     article, question_id = None, None
-    if attendance.question_id and kind != KIND_ABSENT:
+    if attendance.question_id and attendance.question and kind != KIND_ABSENT:
         question_id = attendance.question_id
         q = content.question(question_id)
+        original = " ".join(attendance.question.split())
         if q.get("needs_sales"):
             # 영업 사항(맞춤 제작 · 일정 · 과정 구성 · 제품 기능)은 마케팅본부가 답할 수 없으므로 담당자 연락으로 안내합니다.
-            block = (f"행사 전에 남겨 주신 \"{q['text']}\"라는 질문은 귀사 상황에 따라 답이 달라집니다. "
-                     "담당자가 내용을 확인한 뒤 따로 연락드려 답을 드리겠습니다.")
+            block = (f"행사 전에 남겨 주신 \"{original}\"라는 질문은 귀사 상황에 따라 답이 달라집니다. "
+                     f"{SALES_REFERRAL}")
             tags.append("영업 답변 예정")
         else:
-            block = f"행사 전에 남겨 주신 \"{q['text']}\"라는 질문에 먼저 답을 드립니다. {q['answer']}"
+            block = f"행사 전에 남겨 주신 \"{original}\"라는 질문에 먼저 답을 드립니다. {q['answer']}"
             tags.append("질문 답변")
         if person.consent:
-            article = content.article_for_question(registry, question_id, send_date, sent_articles)
+            article = content.article_for_question(registry, question_id, cutoff, sent_articles)
             if article:
                 block += "\n\n관련해서 참고하실 만한 글을 함께 보내 드립니다.\n" + _article_lines(article)
         paragraphs.append(block)
     elif person.consent:
-        article, reason = content.article_for_person(registry, person, event_id, send_date, sent_articles)
+        article, reason = content.article_for_person(registry, person, event_id, send_date, sent_articles, known_on=cutoff)
         if article:
             lead = ("행사에서 다룬 내용을 정리한 글을 보내 드립니다."
                     if reason == "행사 후기 글" else "관심을 두실 만한 글을 하나 골라 보내 드립니다.")
@@ -119,7 +126,8 @@ def compose(person: Person, event_id: str, registry: Registry, send_date: date,
 
     materials = cfg["sender"]["materials_url"].format(event_id=event_id)
     paragraphs.append(f"발표 자료는 아래 링크에서 받으실 수 있습니다.\n{materials}")
-    if kind != KIND_ABSENT:
+    already_answered = any(s.event_id == event_id and s.responded_on and s.responded_on <= cutoff for s in person.surveys)
+    if kind != KIND_ABSENT and not already_answered:
         survey = cfg["sender"]["survey_url"].format(
             event_id=event_id, token=survey_token(person.email, event_id))
         paragraphs.append("다음 행사를 더 잘 준비할 수 있도록 3분 정도 걸리는 설문에 참여해 주시면 "
@@ -139,7 +147,7 @@ def compose(person: Person, event_id: str, registry: Registry, send_date: date,
 
     return Draft(
         draft_id=f"{event_id}-{survey_token(person.email, event_id)}",
-        event_id=event_id, email=person.email, name=person.name, kind=kind,
+        event_id=event_id, email=person.email, name=recipient_name, kind=kind,
         subject=subject, body=body,
         article_no=int(article["article_no"]) if article else None,
         question_id=question_id, tags=tags, issues=style.check(subject, body),
@@ -147,18 +155,20 @@ def compose(person: Person, event_id: str, registry: Registry, send_date: date,
 
 
 def compose_followup(person: Person, event_id: str, registry: Registry, thanks_date: date,
-                     send_date: date, sent_articles: set[int]) -> Draft | None:
+                     send_date: date, sent_articles: set[int], *, known_on: date | None = None) -> Draft | None:
     """감사 메일 뒤에 새로 발행된 글 중 관심 주제에 맞는 글이 있을 때만 만듭니다."""
     attendance = person.attendance_for(event_id)
     if not (attendance and attendance.attended and person.consent):
         return None
+    through = min(known_on, send_date) if known_on else send_date
     article, topic = content.new_article_for_interests(
-        registry, person, thanks_date, send_date, exclude=sent_articles)
+        registry, person, thanks_date, through, exclude=sent_articles,
+        interests=person.interests_at(registry, through) if known_on else None)
     if article is None:
         return None
     name = registry.event(event_id)["event_name"]
     body = "\n\n".join([
-        f"{_salutation(person)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다.",
+        f"{_salutation(person.name, person.title)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다.",
         f"{name} 이후에 나온 글 가운데 {topic}에 관한 글이 있어 전해 드리려고 연락드립니다.",
         _article_lines(article),
         "궁금하신 점은 이 메일로 편하게 말씀해 주십시오.\n\n"
@@ -174,9 +184,9 @@ def compose_followup(person: Person, event_id: str, registry: Registry, thanks_d
 
 
 def compose_event(registry: Registry, event_id: str, send_date: date,
-                  sent_articles: dict[str, set[int]] | None = None) -> list[Draft]:
+                  sent_articles: dict[str, set[int]] | None = None, *, known_on: date | None = None) -> list[Draft]:
     sent_articles = sent_articles or {}
-    drafts = [compose(p, event_id, registry, send_date, sent_articles.get(p.email, set()))
+    drafts = [compose(p, event_id, registry, send_date, sent_articles.get(p.email, set()), known_on=known_on)
               for p in registry.participants(event_id)]
     return [d for d in drafts if d]
 
@@ -189,7 +199,7 @@ def compose_invite(person: Person, rec: dict, event: dict, send_date: date) -> D
     interest = (f" {rec['topic']}에 관심을 보여 주셔서, 이번 자리도 도움이 되실 것 같아 먼저 말씀드립니다."
                 if rec.get("topic") else "")
     body = "\n\n".join([
-        f"{_salutation(person)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다.",
+        f"{_salutation(person.name, person.title)}, 안녕하세요. 이음러닝 마케팅본부 한서윤입니다.",
         f"{event['date'][5:7].lstrip('0')}월 {event['date'][8:10].lstrip('0')}일에 열리는 {event['name']} 안내를 드리려고 연락드립니다."
         f" 지난 {rec['last_event']}에서{interest}",
         f"이번 특강은 AI 도입의 방향과 예산을 정하는 분들을 위한 자리입니다. 귀사 {who}과 함께 들으시면 사내 논의에 도움이 될 것입니다.",

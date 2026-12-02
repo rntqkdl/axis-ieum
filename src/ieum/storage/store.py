@@ -15,6 +15,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from ieum.settings import STATE_DIR
 
@@ -32,10 +33,13 @@ CREATE TABLE IF NOT EXISTS drafts (
     tags TEXT NOT NULL,
     issues TEXT NOT NULL,
     scheduled_on TEXT NOT NULL,
+    created_at TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     edited INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
     approved_at TEXT,
-    sent_at TEXT
+    sent_at TEXT,
+    recorded_on TEXT
 );
 CREATE TABLE IF NOT EXISTS answer_reviews (
     question_id TEXT PRIMARY KEY,
@@ -56,6 +60,7 @@ CREATE TABLE IF NOT EXISTS registrations (
     consent_marketing INTEGER NOT NULL,
     consent_sales INTEGER,
     created_at TEXT NOT NULL,
+    updated_at TEXT,
     checked_in_at TEXT,
     UNIQUE (event_id, email)
 );
@@ -113,6 +118,23 @@ CREATE TABLE IF NOT EXISTS idempotency (
     response TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS event_operations (
+    event_id TEXT PRIMARY KEY,
+    closed_at TEXT,
+    followups_at TEXT,
+    followups_checked_at TEXT,
+    start_time TEXT,
+    end_time TEXT
+);
+CREATE TABLE IF NOT EXISTS survey_responses (
+    event_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    response_id TEXT NOT NULL,
+    responded_on TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    PRIMARY KEY (event_id, email),
+    UNIQUE (event_id, response_id)
+);
 CREATE TABLE IF NOT EXISTS handoffs (
     email TEXT NOT NULL,
     event_id TEXT NOT NULL,
@@ -124,7 +146,41 @@ CREATE TABLE IF NOT EXISTS handoffs (
     status TEXT NOT NULL DEFAULT 'open',
     contacted_on TEXT,
     note TEXT,
+    outcome TEXT,
+    assignee TEXT,
     PRIMARY KEY (email, event_id)
+);
+CREATE TABLE IF NOT EXISTS lead_follow_ups (
+    id {PK},
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    request_text TEXT NOT NULL,
+    email TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    reasons TEXT NOT NULL,
+    priority INTEGER NOT NULL,
+    card TEXT NOT NULL,
+    created_on TEXT NOT NULL,
+    due_on TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    contacted_on TEXT,
+    note TEXT,
+    outcome TEXT,
+    assignee TEXT,
+    UNIQUE (source, source_id)
+);
+CREATE TABLE IF NOT EXISTS handoff_requests (
+    id {PK},
+    email TEXT NOT NULL,
+    handoff_event_id TEXT NOT NULL,
+    request_event_id TEXT NOT NULL,
+    requested_on TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    UNIQUE (source, source_id)
+);
+CREATE TABLE IF NOT EXISTS data_migrations (
+    name TEXT PRIMARY KEY
 );
 """
 
@@ -153,7 +209,7 @@ def connect(path: Path | None = None):
     conn = sqlite3.connect(path, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA.replace("{PK}", "INTEGER PRIMARY KEY AUTOINCREMENT"))
-    _migrate(conn, {r[1] for r in conn.execute("PRAGMA table_info(staff_notes)")})
+    _migrate(conn, lambda table: {r[1] for r in conn.execute(f"PRAGMA table_info({table})")})
     try:
         yield conn
     finally:
@@ -161,7 +217,8 @@ def connect(path: Path | None = None):
 
 
 TABLES = ("drafts", "answer_reviews", "registrations", "integration_log", "staff_notes", "agent_runs",
-          "question_triage", "audit_log", "idempotency", "handoffs")
+          "question_triage", "audit_log", "idempotency", "handoffs", "lead_follow_ups",
+          "event_operations", "survey_responses", "handoff_requests", "data_migrations")
 
 
 def reset() -> None:
@@ -200,9 +257,9 @@ class _PgConnection:
             # 이 앱은 테이블 소유자로 접속하므로 영향이 없습니다.
             for t in TABLES:
                 self._conn.execute(f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY")
-            have = {r["column_name"] for r in self._conn.execute(
-                "SELECT column_name FROM information_schema.columns WHERE table_name = 'staff_notes'")}
-            _migrate(self, have)
+            _migrate(self, lambda table: {r["column_name"] for r in self.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?",
+                (table,))})
             _PgConnection._ready.add(url)
 
     def execute(self, sql: str, params=()):
@@ -218,40 +275,149 @@ def _to_pg(sql: str) -> str:
 
 
 TRIAGE_AUTO_CONFIDENCE = 0.8   # 이 이상이면 검수 전에도 개인화에 씁니다. 낮으면 검수 후에만.
-_NOTE_COLUMNS = {"request": "TEXT", "evidence": "TEXT", "ai_mode": "TEXT", "ai_run": "INTEGER"}
+_NOTE_COLUMNS = {"request": "TEXT", "evidence": "TEXT", "ai_mode": "TEXT", "ai_run": "INTEGER",
+                 "confirmation_status": "TEXT", "follow_up_promised": "INTEGER NOT NULL DEFAULT 0",
+                 "reviewed_at": "TEXT", "lead_result": "TEXT"}
 
 
-def _migrate(conn, have: set[str]) -> None:
+def _migrate(conn, columns_for) -> None:
     """이미 만든 DB에도 새 열을 더합니다 (CREATE TABLE IF NOT EXISTS는 열을 추가하지 않음)."""
-    for col, kind in _NOTE_COLUMNS.items():
-        if col not in have:
-            conn.execute(f"ALTER TABLE staff_notes ADD COLUMN {col} {kind}")
+    draft_columns = {"revision": "INTEGER NOT NULL DEFAULT 0", "recorded_on": "TEXT", "created_at": "TEXT"}
+    lead_columns = {"outcome": "TEXT", "assignee": "TEXT"}
+    for table, columns in (("staff_notes", _NOTE_COLUMNS), ("drafts", draft_columns), ("handoffs", lead_columns),
+                           ("lead_follow_ups", {"assignee": "TEXT"}),
+                           ("question_triage", {"reviewed_at": "TEXT"}),
+                           ("registrations", {"updated_at": "TEXT"}),
+                           ("event_operations", {"followups_checked_at": "TEXT", "start_time": "TEXT", "end_time": "TEXT"})):
+        have = columns_for(table)
+        for col, kind in columns.items():
+            if col not in have:
+                if isinstance(conn, _PgConnection):
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}")
+                else:
+                    try:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                    except sqlite3.OperationalError:
+                        if col not in columns_for(table):
+                            raise
+    _restore_legacy_handoff_requests(conn)
+
+
+@contextmanager
+def atomic(conn):
+    if isinstance(conn, _PgConnection):
+        with conn._conn.transaction():
+            yield
+        return
+    if conn.in_transaction:
+        conn.execute("SAVEPOINT ieum_atomic")
+        try:
+            yield
+        except BaseException:
+            conn.execute("ROLLBACK TO SAVEPOINT ieum_atomic")
+            raise
+        finally:
+            conn.execute("RELEASE SAVEPOINT ieum_atomic")
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+    else:
+        conn.commit()
+
+
+def lock_event(conn, event_id: str) -> dict:
+    row = conn.execute(
+        "INSERT INTO event_operations (event_id) VALUES (?) ON CONFLICT (event_id) DO UPDATE "
+        "SET event_id=excluded.event_id RETURNING *", (event_id,)).fetchone()
+    return dict(row)
+
+
+def lock_consent(conn) -> None:
+    """연동 수신과 메일 처리에서 여러 행사에 걸친 수신 동의 변경을 직렬화합니다."""
+    if isinstance(conn, _PgConnection):
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('ieum:consent'))")
+
+
+def event_operations(conn) -> dict[str, dict]:
+    return {row["event_id"]: dict(row) for row in conn.execute("SELECT * FROM event_operations")}
+
+
+def update_event_schedule(conn, event_id: str, start_time: str | None, end_time: str | None) -> None:
+    conn.execute("UPDATE event_operations SET start_time=?, end_time=? WHERE event_id=?",
+                 (start_time, end_time, event_id))
+
+
+def record_event_close(conn, event_id: str, at: str) -> None:
+    conn.execute("INSERT INTO event_operations (event_id, closed_at) VALUES (?, ?) "
+                 "ON CONFLICT (event_id) DO UPDATE SET closed_at=COALESCE(event_operations.closed_at, excluded.closed_at)",
+                 (event_id, at))
+
+
+def record_followups(conn, event_id: str, at: str, due_on: date) -> None:
+    """예정일부터의 첫·최근 대상 확인을 기록합니다. 예전 조기 확인은 완료 근거에서 제외합니다."""
+    conn.execute(
+        "INSERT INTO event_operations (event_id, followups_at, followups_checked_at) VALUES (?,?,?) "
+        "ON CONFLICT (event_id) DO UPDATE SET followups_at=CASE "
+        "WHEN event_operations.followups_at IS NULL OR substr(event_operations.followups_at, 1, 10) < ? "
+        "OR event_operations.followups_at > excluded.followups_at THEN excluded.followups_at "
+        "ELSE event_operations.followups_at END, followups_checked_at=CASE "
+        "WHEN event_operations.followups_checked_at > excluded.followups_checked_at "
+        "THEN event_operations.followups_checked_at ELSE excluded.followups_checked_at END",
+        (event_id, at, at, due_on.isoformat()),
+    )
+
+
+def save_survey(conn, event_id: str, email: str, response_id: str, responded_on: date, answers: dict) -> bool:
+    row = conn.execute(
+        "INSERT INTO survey_responses (event_id, email, response_id, responded_on, answers) VALUES (?,?,?,?,?) "
+        "ON CONFLICT DO NOTHING RETURNING event_id",
+        (event_id, email, response_id, responded_on.isoformat(), json.dumps(answers, ensure_ascii=False))).fetchone()
+    return row is not None
+
+
+def survey_responses(conn) -> list[dict]:
+    return [dict(row) | json.loads(row["answers"]) for row in conn.execute("SELECT * FROM survey_responses")]
 
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def save_drafts(conn, drafts, scheduled_on: date) -> int:
-    """승인 대기 초안을 저장합니다. 이미 승인·발송된 초안은 덮어쓰지 않습니다."""
+def save_drafts(conn, drafts, scheduled_on: date, *, replace_pending: bool = True) -> int:
+    """새 초안을 저장하고 필요한 경우 사람이 편집하지 않은 승인 대기 초안만 갱신합니다."""
+    on_conflict = (
+        "DO UPDATE SET event_id=excluded.event_id, email=excluded.email, name=excluded.name, "
+        "kind=excluded.kind, subject=excluded.subject, body=excluded.body, article_no=excluded.article_no, "
+        "question_id=excluded.question_id, tags=excluded.tags, issues=excluded.issues, "
+        "scheduled_on=excluded.scheduled_on, revision=drafts.revision + 1 "
+        "WHERE drafts.status='pending' AND drafts.edited=0"
+        if replace_pending else "DO NOTHING"
+    )
     saved = 0
+    created_at = datetime.now(ZoneInfo("Asia/Seoul")).isoformat(timespec="seconds")
     for d in drafts:
-        row = conn.execute("SELECT status FROM drafts WHERE draft_id = ?", (d.draft_id,)).fetchone()
-        if row and row["status"] != "pending":
-            continue
-        conn.execute(
+        result = conn.execute(
             "INSERT INTO drafts (draft_id, event_id, email, name, kind, subject, body, "
-            "article_no, question_id, tags, issues, scheduled_on) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
-            "ON CONFLICT (draft_id) DO UPDATE SET event_id=excluded.event_id, email=excluded.email, "
-            "name=excluded.name, kind=excluded.kind, subject=excluded.subject, body=excluded.body, "
-            "article_no=excluded.article_no, question_id=excluded.question_id, tags=excluded.tags, "
-            "issues=excluded.issues, scheduled_on=excluded.scheduled_on, status='pending', edited=0, "
-            "approved_at=NULL, sent_at=NULL",
+            "article_no, question_id, tags, issues, scheduled_on, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT (draft_id) " + on_conflict,
             (d.draft_id, d.event_id, d.email, d.name, d.kind, d.subject, d.body, d.article_no,
              d.question_id, json.dumps(d.tags, ensure_ascii=False),
-             json.dumps([i.message for i in d.issues], ensure_ascii=False), scheduled_on.isoformat()))
-        saved += 1
+             json.dumps([i.message for i in d.issues], ensure_ascii=False), scheduled_on.isoformat(), created_at))
+        saved += result.rowcount
     return saved
+
+
+def _draft_row(row) -> dict:
+    return dict(row) | {"tags": json.loads(row["tags"]), "issues": json.loads(row["issues"])}
+
+
+def draft(conn, draft_id: str) -> dict | None:
+    row = conn.execute("SELECT * FROM drafts WHERE draft_id = ?", (draft_id,)).fetchone()
+    return _draft_row(row) if row else None
 
 
 def drafts(conn, event_id: str | None = None, status: str | None = None) -> list[dict]:
@@ -261,23 +427,42 @@ def drafts(conn, event_id: str | None = None, status: str | None = None) -> list
     if status:
         sql, args = sql + " AND status = ?", args + [status]
     rows = conn.execute(sql + " ORDER BY event_id, kind, name", args).fetchall()
-    return [dict(r) | {"tags": json.loads(r["tags"]), "issues": json.loads(r["issues"])} for r in rows]
+    return [_draft_row(r) for r in rows]
 
 
-def update_draft(conn, draft_id: str, subject: str, body: str, issues: list[str]) -> None:
-    conn.execute("UPDATE drafts SET subject = ?, body = ?, issues = ?, edited = 1 "
-                 "WHERE draft_id = ? AND status = 'pending'",
-                 (subject, body, json.dumps(issues, ensure_ascii=False), draft_id))
+def update_draft(conn, draft_id: str, subject: str, body: str, issues: list[str], *, revision: int | None = None) -> bool:
+    sql = ("UPDATE drafts SET subject = ?, body = ?, issues = ?, edited = 1, revision = revision + 1 "
+           "WHERE draft_id = ? AND status = 'pending'")
+    params = (subject, body, json.dumps(issues, ensure_ascii=False), draft_id)
+    if revision is not None:
+        sql += " AND revision = ?"
+        params += (revision,)
+    return conn.execute(sql, params).rowcount == 1
 
 
-def set_status(conn, draft_ids: list[str], status: str) -> None:
-    stamp = {"approved": "approved_at", "sent": "sent_at"}.get(status)
-    for draft_id in draft_ids:
-        if stamp:
-            conn.execute(f"UPDATE drafts SET status = ?, {stamp} = ? WHERE draft_id = ?",
-                         (status, _now(), draft_id))
-        else:
-            conn.execute("UPDATE drafts SET status = ? WHERE draft_id = ?", (status, draft_id))
+def transition_draft(conn, draft_id: str, status: str, *, revision: int | None = None, sent_on: date | None = None) -> bool:
+    source = {"approved": "pending", "skipped": "pending", "pending": "approved", "sent": "approved"}[status]
+    sql = "UPDATE drafts SET status = ?, revision = revision + 1"
+    params = (status,)
+    if status == "approved":
+        sql += ", approved_at = ?, sent_at = NULL, recorded_on = NULL"
+        params += (_now(),)
+    elif status == "sent":
+        sql += ", sent_at = ?, recorded_on = ?"
+        stamp = _now()
+        params += (stamp, sent_on.isoformat() if sent_on else stamp[:10])
+    else:
+        sql += ", approved_at = NULL, sent_at = NULL, recorded_on = NULL"
+    sql += " WHERE draft_id = ? AND status = ?"
+    params += (draft_id, source)
+    if revision is not None:
+        sql += " AND revision = ?"
+        params += (revision,)
+    return conn.execute(sql, params).rowcount == 1
+
+
+def set_status(conn, draft_ids: list[str], status: str) -> int:
+    return sum(transition_draft(conn, draft_id, status) for draft_id in draft_ids)
 
 
 def reviewed_answers(conn) -> set[str]:
@@ -293,24 +478,97 @@ def set_answer_reviewed(conn, question_id: str, reviewed: bool) -> None:
 
 
 def save_handoff(conn, handoff) -> bool:
-    """새 리드면 저장하고 True. 이미 넘긴 사람이면 더 강한 신호가 들어온 경우 우선순위·사유·카드를 갱신합니다.
-    연락 기한은 처음 넘긴 날 기준을 유지합니다 (한 사람에 리드 하나)."""
-    row = conn.execute("SELECT priority FROM handoffs WHERE email = ?", (handoff.email,)).fetchone()
+    """미연락 리드를 갱신하고, 첫 전달일과 기한 및 완료 기록을 보존합니다."""
     reasons = json.dumps(handoff.reasons, ensure_ascii=False)
     card = json.dumps(handoff.card, ensure_ascii=False, default=str)
-    if row:
-        conn.execute("UPDATE handoffs SET reasons = ?, priority = CASE WHEN priority < ? THEN priority ELSE ? END, card = ? WHERE email = ?",
-                     (reasons, handoff.priority, handoff.priority, card, handoff.email))
-        return False
-    conn.execute("INSERT INTO handoffs (email, event_id, reasons, priority, card, created_on, due_on) "
-                 "VALUES (?,?,?,?,?,?,?)",
-                 (handoff.email, handoff.event_id, reasons, handoff.priority, card,
-                  handoff.created_on.isoformat(), handoff.due_on.isoformat()))
-    return True
+    with atomic(conn):
+        if isinstance(conn, _PgConnection):
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('ieum.lead'), hashtext(?))", (handoff.email,))
+        row = primary_handoff(conn, handoff.email)
+        if row:
+            conn.execute("UPDATE handoffs SET reasons = ?, priority = ?, card = ? "
+                         "WHERE email = ? AND event_id = ? AND status = 'open' AND priority >= ? AND created_on <= ?",
+                         (reasons, handoff.priority, card, handoff.email, row["event_id"],
+                          handoff.priority, handoff.created_on.isoformat()))
+            return False
+        conn.execute("INSERT INTO handoffs (email, event_id, reasons, priority, card, created_on, due_on) "
+                     "VALUES (?,?,?,?,?,?,?)",
+                     (handoff.email, handoff.event_id, reasons, handoff.priority, card,
+                      handoff.created_on.isoformat(), handoff.due_on.isoformat()))
+        return True
 
 
-def has_handoff(conn, email: str) -> bool:
-    return conn.execute("SELECT 1 FROM handoffs WHERE email = ?", (email,)).fetchone() is not None
+def primary_handoff(conn, email: str) -> dict | None:
+    row = conn.execute("SELECT event_id, status, created_on, contacted_on FROM handoffs WHERE email = ? "
+                       "ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_on, event_id LIMIT 1",
+                       (email,)).fetchone()
+    return dict(row) if row else None
+
+
+def handoff_request_recorded(conn, source: str, source_id: str | int) -> bool:
+    return conn.execute("SELECT 1 FROM handoff_requests WHERE source = ? AND source_id = ?",
+                        (source, str(source_id))).fetchone() is not None
+
+
+def record_handoff_request(conn, email: str, handoff_event_id: str, request_event_id: str,
+                           requested_on: date, source: str, source_id: str | int) -> None:
+    conn.execute("INSERT INTO handoff_requests "
+                 "(email, handoff_event_id, request_event_id, requested_on, source, source_id) VALUES (?,?,?,?,?,?) "
+                 "ON CONFLICT (source, source_id) DO NOTHING",
+                 (email, handoff_event_id, request_event_id, requested_on.isoformat(), source, str(source_id)))
+
+
+def handoff_requests(conn, as_of: date | None = None) -> list[dict]:
+    sql = "SELECT email, handoff_event_id, request_event_id, requested_on, source, source_id FROM handoff_requests"
+    params = (as_of.isoformat(),) if as_of else ()
+    if as_of:
+        sql += " WHERE requested_on <= ?"
+    return [dict(row) for row in conn.execute(sql + " ORDER BY requested_on, id", params)]
+
+
+def _restore_legacy_handoff_requests(conn) -> None:
+    """과거 메모·설문에서 당시 진행 중이던 최초 전달과의 연결을 복원합니다."""
+    migration = "legacy_handoff_requests"
+    if conn.execute("SELECT 1 FROM data_migrations WHERE name = ?", (migration,)).fetchone():
+        return
+    with atomic(conn):
+        claimed = conn.execute("INSERT INTO data_migrations (name) VALUES (?) "
+                               "ON CONFLICT DO NOTHING RETURNING name", (migration,)).fetchone()
+        if not claimed:
+            return
+        transfers: dict[str, list[dict]] = {}
+        for handoff in conn.execute("SELECT email, event_id, created_on, contacted_on FROM handoffs "
+                                    "ORDER BY created_on, event_id"):
+            transfers.setdefault(handoff["email"], []).append(dict(handoff))
+        separate = {(r["source"], r["source_id"])
+                    for r in conn.execute("SELECT source, source_id FROM lead_follow_ups")}
+        sources = [
+            (r["email"], r["event_id"], r["actionable_at"][:10], "note", str(r["id"]))
+            for r in conn.execute("SELECT email, event_id, COALESCE(reviewed_at, created_at) AS actionable_at, id "
+                                  "FROM staff_notes WHERE confirmation_status = 'confirmed' OR "
+                                  "(confirmation_status IS NULL AND (follow_up = 1 OR request IS NOT NULL))")
+        ]
+        sources.extend((r["email"], r["event_id"], r["responded_on"], "survey", f"{r['event_id']}:{r['response_id']}")
+                       for r in survey_responses(conn) if r.get("wants_contact"))
+        for email, event, day, source, source_id in sources:
+            if (source, source_id) in separate:
+                continue
+            primary = next((h for h in transfers.get(email, [])
+                            if h["created_on"] <= day and (not h["contacted_on"] or h["contacted_on"] >= day)), None)
+            if primary is not None:
+                record_handoff_request(conn, email, primary["event_id"], event, date.fromisoformat(day), source, source_id)
+
+
+def save_lead_follow_up(conn, handoff, source: str, source_id: str | int, request_text: str) -> bool:
+    """연락 완료 후 생긴 명시적 요청을 원래 리드와 별도 작업으로 기록합니다."""
+    cur = conn.execute("INSERT INTO lead_follow_ups "
+                       "(source, source_id, request_text, email, event_id, reasons, priority, card, created_on, due_on) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (source, source_id) DO NOTHING",
+                       (source, str(source_id), request_text, handoff.email, handoff.event_id,
+                        json.dumps(handoff.reasons, ensure_ascii=False), handoff.priority,
+                        json.dumps(handoff.card, ensure_ascii=False, default=str),
+                        handoff.created_on.isoformat(), handoff.due_on.isoformat()))
+    return cur.rowcount == 1
 
 
 def handoffs(conn, status: str | None = None) -> list[dict]:
@@ -319,9 +577,53 @@ def handoffs(conn, status: str | None = None) -> list[dict]:
     return [dict(r) | {"reasons": json.loads(r["reasons"]), "card": json.loads(r["card"])} for r in rows]
 
 
-def close_handoff(conn, email: str, event_id: str, contacted_on: date, note: str) -> None:
-    conn.execute("UPDATE handoffs SET status = 'contacted', contacted_on = ?, note = ? "
-                 "WHERE email = ? AND event_id = ?", (contacted_on.isoformat(), note, email, event_id))
+def lead_follow_ups(conn) -> list[dict]:
+    rows = conn.execute("SELECT id AS follow_up_id, email, event_id, reasons, priority, card, source, source_id, "
+                        "created_on, due_on, status, contacted_on, note, outcome, assignee, request_text AS follow_up_note "
+                        "FROM lead_follow_ups ORDER BY id")
+    return [dict(r) | {"reasons": json.loads(r["reasons"]), "card": json.loads(r["card"])} for r in rows]
+
+
+def assign_lead(conn, event_id: str, email: str, day: date, assignee: str | None,
+                follow_up_id: int | None = None) -> tuple[str, str | None]:
+    """열린 작업 하나에 담당자를 지정하고 이전 담당자를 돌려줍니다."""
+    table = "handoffs"
+    identity = "event_id = ? AND email = ?"
+    params: tuple = (event_id, email)
+    if follow_up_id is not None:
+        table = "lead_follow_ups"
+        identity += " AND id = ?"
+        params += (follow_up_id,)
+    with atomic(conn):
+        row = conn.execute(f"SELECT assignee, status, created_on FROM {table} WHERE {identity}", params).fetchone()
+        if row is None:
+            return "missing", None
+        previous = row["assignee"]
+        if row["status"] != "open" or row["created_on"] > day.isoformat():
+            return "unavailable", previous
+        if previous == assignee:
+            return "unchanged", previous
+        conn.execute(f"UPDATE {table} SET assignee = ? WHERE {identity}", (assignee, *params))
+        return "changed", previous
+
+
+def close_handoff(conn, email: str, event_id: str, contacted_on: date, note: str, outcome: str | None = None) -> bool | None:
+    cur = conn.execute("UPDATE handoffs SET status = 'contacted', contacted_on = ?, note = ?, outcome = ? "
+                       "WHERE email = ? AND event_id = ? AND status = 'open'",
+                       (contacted_on.isoformat(), note, outcome, email, event_id))
+    if cur.rowcount == 1:
+        return True
+    row = conn.execute("SELECT 1 FROM handoffs WHERE email = ? AND event_id = ?", (email, event_id)).fetchone()
+    return False if row else None
+
+
+def close_lead_follow_up(conn, follow_up_id: int, contacted_on: date, note: str, outcome: str | None = None) -> bool | None:
+    cur = conn.execute("UPDATE lead_follow_ups SET status = 'contacted', contacted_on = ?, note = ?, outcome = ? "
+                       "WHERE id = ? AND status = 'open'", (contacted_on.isoformat(), note, outcome, follow_up_id))
+    if cur.rowcount == 1:
+        return True
+    row = conn.execute("SELECT 1 FROM lead_follow_ups WHERE id = ?", (follow_up_id,)).fetchone()
+    return False if row else None
 
 
 # ── 신청 · 체크인 · 직원 메모 ────────────────────────────────────────────
@@ -335,10 +637,11 @@ def _code(token: str) -> str:
 
 def save_registration(conn, event_id: str, form: dict) -> dict:
     """같은 행사에 같은 이메일로 다시 신청하면 내용을 갱신하고 QR은 그대로 둡니다."""
-    import hashlib
+    import secrets
     email = form["email"].strip().lower()
     row = conn.execute("SELECT token FROM registrations WHERE event_id = ? AND email = ?", (event_id, email)).fetchone()
-    token = row["token"] if row else hashlib.sha1(f"{event_id}:{email}:reg".encode()).hexdigest()[:12]
+    token = row["token"] if row else secrets.token_hex(12)
+    received_at = datetime.now().isoformat(timespec="microseconds")
     values = (event_id, email, form["name"].strip(), form["company"].strip(), (form.get("title") or "").strip() or None,
               form.get("role"), json.dumps(form.get("interests") or [], ensure_ascii=False),
               (form.get("question") or "").strip() or None, int(form.get("consent_ops", True)),
@@ -346,11 +649,12 @@ def save_registration(conn, event_id: str, form: dict) -> dict:
               None if form.get("consent_sales") is None else int(form["consent_sales"]))
     if row:
         conn.execute("UPDATE registrations SET event_id=?, email=?, name=?, company=?, title=?, role=?, interests=?, "
-                     "question=?, consent_ops=?, consent_marketing=?, consent_sales=? WHERE token=?", values + (token,))
+                     "question=?, consent_ops=?, consent_marketing=?, consent_sales=?, updated_at=? WHERE token=?",
+                     values + (received_at, token))
     else:
         conn.execute("INSERT INTO registrations (event_id, email, name, company, title, role, interests, question, "
-                     "consent_ops, consent_marketing, consent_sales, token, code, created_at) "
-                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values + (token, _code(token), _now()))
+                     "consent_ops, consent_marketing, consent_sales, token, code, created_at, updated_at) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values + (token, _code(token), received_at, received_at))
     return registration(conn, token)
 
 
@@ -360,9 +664,13 @@ def _reg_row(r) -> dict:
                       "consent_sales": None if r["consent_sales"] is None else bool(r["consent_sales"])}
 
 
-def registration(conn, token_or_code: str) -> dict | None:
+def registration(conn, token_or_code: str, *, event_id: str | None = None) -> dict | None:
     key = token_or_code.strip()
-    r = conn.execute("SELECT * FROM registrations WHERE token = ? OR code = ?", (key.lower(), key.upper())).fetchone()
+    sql = "SELECT * FROM registrations WHERE (token = ? OR code = ?)"
+    args = (key.lower(), key.upper())
+    if event_id is not None:
+        sql, args = sql + " AND event_id = ?", (*args, event_id)
+    r = conn.execute(sql, args).fetchone()
     return _reg_row(r) if r else None
 
 
@@ -380,11 +688,14 @@ def check_in(conn, token: str, at: str | None = None) -> bool:
 
 def add_note(conn, event_id: str, email: str, staff: str, note: str, follow_up: bool, at: str | None = None,
              request: str | None = None, evidence: str | None = None, ai_mode: str | None = None,
-             ai_run: int | None = None) -> int:
+             ai_run: int | None = None, *, confirmation_status: str | None = None,
+             follow_up_promised: bool = False) -> int:
     """request: 메모에서 찾은 명시적 요청(quote, brochure, meeting). evidence는 메모 안의 근거 문구."""
     cur = conn.execute("INSERT INTO staff_notes (event_id, email, staff, note, follow_up, created_at, request, evidence, "
-                       "ai_mode, ai_run) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id",
-                       (event_id, email, staff, note, int(follow_up), at or _now(), request, evidence, ai_mode, ai_run))
+                       "ai_mode, ai_run, confirmation_status, follow_up_promised) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
+                       (event_id, email, staff, note, int(follow_up), at or _now(), request, evidence, ai_mode, ai_run,
+                        confirmation_status, int(follow_up_promised)))
     return cur.fetchone()["id"]
 
 
@@ -412,22 +723,24 @@ def save_question_triage(conn, text: str, question_id: str | None, needs_sales: 
     conn.execute("INSERT INTO question_triage (text, question_id, needs_sales, confidence, reason, mode, run_id, created_at) "
                  "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(text) DO UPDATE SET question_id=excluded.question_id, "
                  "needs_sales=excluded.needs_sales, confidence=excluded.confidence, reason=excluded.reason, "
-                 "mode=excluded.mode, run_id=excluded.run_id, reviewed=0",
+                 "mode=excluded.mode, run_id=excluded.run_id WHERE question_triage.reviewed=0",
                  (text, question_id, int(needs_sales), confidence, reason, mode, run_id, _now()))
 
 
 def question_triage(conn, text: str | None = None) -> list[dict]:
+    query = ("SELECT q.*, a.status AS run_status FROM question_triage q "
+             "LEFT JOIN agent_runs a ON a.id = q.run_id")
     if text is not None:
-        rows = conn.execute("SELECT * FROM question_triage WHERE text = ?", (text,)).fetchall()
+        rows = conn.execute(query + " WHERE q.text = ?", (text,)).fetchall()
     else:
-        rows = conn.execute("SELECT * FROM question_triage ORDER BY reviewed, confidence, created_at DESC").fetchall()
+        rows = conn.execute(query + " ORDER BY q.reviewed, q.confidence, q.created_at DESC").fetchall()
     return [dict(r) | {"needs_sales": bool(r["needs_sales"]), "reviewed": bool(r["reviewed"])} for r in rows]
 
 
-def review_question_triage(conn, text: str, question_id: str | None, needs_sales: bool) -> None:
+def review_question_triage(conn, text: str, question_id: str | None, needs_sales: bool, at: str | None = None) -> None:
     """사람이 분류를 확정하거나 고칩니다."""
-    conn.execute("UPDATE question_triage SET question_id=?, needs_sales=?, reviewed=1 WHERE text=?",
-                 (question_id, int(needs_sales), text))
+    conn.execute("UPDATE question_triage SET question_id=?, needs_sales=?, reviewed=1, reviewed_at=? WHERE text=?",
+                 (question_id, int(needs_sales), at or _now(), text))
 
 
 def audit(conn, actor: str, action: str, target: str | None = None, detail: dict | None = None) -> None:
@@ -435,9 +748,18 @@ def audit(conn, actor: str, action: str, target: str | None = None, detail: dict
                  (_now(), actor, action, target, json.dumps(detail or {}, ensure_ascii=False, default=str)))
 
 
-def audit_log(conn, limit: int = 100) -> list[dict]:
-    rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+def audit_log(conn, limit: int = 100, *, actions: tuple[str, ...] = ()) -> list[dict]:
+    sql = "SELECT * FROM audit_log"
+    if actions:
+        sql += " WHERE action IN (" + ", ".join("?" for _ in actions) + ")"
+    rows = conn.execute(sql + " ORDER BY id DESC LIMIT ?", (*actions, limit)).fetchall()
     return [dict(r) | {"detail": json.loads(r["detail"] or "{}")} for r in rows]
+
+
+def latest_audit(conn, action: str, target_through: str) -> dict | None:
+    row = conn.execute("SELECT * FROM audit_log WHERE action=? AND target<=? ORDER BY id DESC LIMIT 1",
+                       (action, target_through)).fetchone()
+    return dict(row) | {"detail": json.loads(row["detail"] or "{}")} if row else None
 
 
 def idempotent_response(conn, key: str) -> dict | None:
@@ -452,18 +774,42 @@ def remember_response(conn, key: str, response: dict) -> None:
 
 def form_data(conn) -> dict:
     """통합 기록에 합칠 표준 신청 양식 데이터."""
-    triage = {r["text"]: r["question_id"] for r in question_triage(conn)
+    rows = question_triage(conn)
+    triage = {r["text"]: r["question_id"] for r in rows
               if r["question_id"] and (r["reviewed"] or r["confidence"] >= TRIAGE_AUTO_CONFIDENCE)}
-    return {"registrations": registrations(conn), "notes": notes(conn), "triage": triage}
+    unmatched_sales = {r["text"]: date.fromisoformat(r["reviewed_at"][:10]) for r in rows
+                       if r["reviewed"] and not r["question_id"] and r["needs_sales"] and r["reviewed_at"]}
+    return {"registrations": registrations(conn), "notes": notes(conn), "triage": triage,
+            "unmatched_sales": unmatched_sales, "surveys": survey_responses(conn)}
 
 
-def notes(conn, event_id: str | None = None, email: str | None = None) -> list[dict]:
+def notes(conn, event_id: str | None = None, email: str | None = None, *, status: str | None = None) -> list[dict]:
     sql, args = "SELECT * FROM staff_notes WHERE 1=1", []
     if event_id:
         sql, args = sql + " AND event_id = ?", args + [event_id]
     if email:
         sql, args = sql + " AND email = ?", args + [email]
-    return [dict(r) | {"follow_up": bool(r["follow_up"])} for r in conn.execute(sql + " ORDER BY created_at DESC", args)]
+    if status:
+        sql, args = sql + " AND confirmation_status = ?", args + [status]
+    rows = conn.execute(sql + " ORDER BY created_at DESC, id DESC", args)
+    return [dict(r) | {"follow_up": bool(r["follow_up"]), "follow_up_promised": bool(r["follow_up_promised"])}
+            for r in rows]
+
+
+def staff_note(conn, event_id: str, note_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM staff_notes WHERE event_id = ? AND id = ?", (event_id, note_id)).fetchone()
+    return dict(row) if row else None
+
+
+def review_staff_note(conn, event_id: str, note_id: int, status: str, at: str) -> bool:
+    row = conn.execute("UPDATE staff_notes SET confirmation_status = ?, reviewed_at = ? "
+                       "WHERE event_id = ? AND id = ? AND confirmation_status = 'pending' RETURNING id",
+                       (status, at, event_id, note_id)).fetchone()
+    return row is not None
+
+
+def record_note_lead_result(conn, note_id: int, result: str | None) -> None:
+    conn.execute("UPDATE staff_notes SET lead_result = ? WHERE id = ?", (result, note_id))
 
 
 def log_integration(conn, event_id: str, source: str, received: int, created: int, updated: int, at: str) -> None:

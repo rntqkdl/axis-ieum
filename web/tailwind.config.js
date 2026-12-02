@@ -40,7 +40,6 @@ export default {
         before: theme.colorPaletteMarigoldForeground3,
         after: theme.colorBrandBackground,
       },
-      boxShadow: { card: theme.shadow4, pop: theme.shadow16 },
       borderRadius: {
         sm: theme.borderRadiusSmall, DEFAULT: theme.borderRadiusMedium, md: theme.borderRadiusMedium,
         lg: theme.borderRadiusLarge, xl: theme.borderRadiusXLarge, "2xl": theme.borderRadius2XLarge,

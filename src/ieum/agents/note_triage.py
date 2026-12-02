@@ -1,8 +1,7 @@
 """현장 메모 분류.
 
-직원이 체크인 화면에 남긴 자유 메모에서 명시적 요청(견적, 소개서, 미팅)을 찾습니다.
-'후속 연락 약속'을 체크하지 않았어도 메모에 요청이 적혀 있으면 P1로 영업에 넘기기 위해서입니다
-(사례 4: 현장에서 받은 요청을 3주 뒤에 연락해서 놓침).
+직원이 체크인 화면에 남긴 자유 메모에서 명시적 요청(견적, 소개서, 미팅)과 후속 연락 약속을 찾습니다.
+직원이 '후속 연락 약속'을 체크하지 않은 경우 이 분류를 확인할 요청으로 보여줍니다.
 
 근거 문구는 반드시 메모 안에 그대로 있어야 합니다. 그렇지 않은 LLM 출력은 버리고 규칙으로 처리합니다.
 """
@@ -28,9 +27,8 @@ def _clauses(text: str) -> list[str]:
 def rule_triage(note: str) -> dict:
     """키워드 규칙. 문장 단위로 보고, 같은 문장에 부정 표현이 있으면 요청으로 보지 않습니다."""
     found: list[tuple[int, str, str]] = []
-    for clause in _clauses(note):
-        if any(n in clause for n in _NEGATIONS):
-            continue
+    clauses = [clause for clause in _clauses(note) if not any(n in clause for n in _NEGATIONS)]
+    for clause in clauses:
         for kind, words in _KEYWORDS.items():
             for w in words:
                 pos = clause.find(w)
@@ -38,11 +36,12 @@ def rule_triage(note: str) -> dict:
                     found.append((note.find(clause) + pos, kind, clause))
                     break
     found.sort()
-    promised = any(p in note for p in _PROMISE)
+    promise = next((clause for clause in clauses if any(p in clause for p in _PROMISE)), "")
     if not found:
-        return {"request": "none", "follow_up_promised": promised, "evidence": "", "reason": "요청 표현 없음 (규칙)"}
+        reason = "후속 연락 약속 표현이 있음 (규칙)" if promise else "요청 표현 없음 (규칙)"
+        return {"request": "none", "follow_up_promised": bool(promise), "evidence": promise, "reason": reason}
     _, kind, clause = found[0]
-    return {"request": kind, "follow_up_promised": promised, "evidence": clause,
+    return {"request": kind, "follow_up_promised": bool(promise), "evidence": clause,
             "reason": f"'{clause}'에 요청 표현이 있음 (규칙)"}
 
 
@@ -56,7 +55,7 @@ class NoteTriageAgent(Agent):
         "- meeting: 미팅, 방문, 상담, 통화를 원함\n"
         "- none: 위에 해당하지 않음. 관심 표현만 있거나 거절했거나 나중에 보자고 한 경우도 none\n"
         "follow_up_promised: 직원이 다시 연락하거나 무언가 보내기로 약속했으면 true.\n"
-        "evidence: 판단 근거가 된 메모 속 문구를 한 글자도 바꾸지 말고 그대로 옮긴다. none이면 빈 문자열.\n"
+        "evidence: 요청 또는 후속 연락 약속의 근거가 된 메모 속 문구를 그대로 옮긴다. 둘 다 없으면 빈 문자열.\n"
         '출력은 JSON 하나만: {"request": "quote|brochure|meeting|none", "follow_up_promised": true|false, '
         '"evidence": "...", "reason": "한 문장"}'
     )
@@ -73,13 +72,15 @@ class NoteTriageAgent(Agent):
         if req not in REQUESTS + ("none",):
             problems.append(f"request 값 오류: {req}")
         evidence = output.get("evidence")
+        promised = output.get("follow_up_promised")
+        needs_evidence = req in REQUESTS or promised is True
         if not isinstance(evidence, str):
             problems.append("근거 문구는 문자열이어야 함")
-        elif req in REQUESTS and (not evidence.strip() or evidence.strip() not in ctx["note"]):
+        elif needs_evidence and (not evidence.strip() or evidence.strip() not in ctx["note"]):
             problems.append("근거 문구가 메모 안에 없음")
-        elif req == "none" and evidence.strip():
-            problems.append("요청이 없으면 근거 문구도 비어 있어야 함")
-        if not isinstance(output.get("follow_up_promised"), bool):
+        elif not needs_evidence and evidence.strip():
+            problems.append("요청과 약속이 없으면 근거 문구도 비어 있어야 함")
+        if not isinstance(promised, bool):
             problems.append("follow_up_promised는 true 또는 false")
         return problems
 

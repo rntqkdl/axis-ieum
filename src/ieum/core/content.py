@@ -31,22 +31,24 @@ def article_for_question(registry: Registry, question_id: str, as_of: date,
 
 
 def article_for_person(registry: Registry, person: Person, event_id: str, as_of: date,
-                       exclude: set[int] = frozenset()) -> tuple[dict | None, str]:
+                       exclude: set[int] = frozenset(), *, known_on: date | None = None) -> tuple[dict | None, str]:
     """질문이 없는 사람에게 보낼 글 한 편과 고른 이유.
 
-    순서: 그 행사의 후기 글 → 관심 주제의 최근 글 → 직함으로 본 대상 독자의 최근 글.
+    순서: 확인한 관심 주제의 최근 글 → 행사 후기 → 직함으로 본 대상 독자의 최근 글.
     """
-    published = _published(registry, as_of)
+    cutoff = min(known_on, as_of) if known_on else as_of
+    published = _published(registry, cutoff)
     published = published[~published["article_no"].isin(exclude)]
-    recap = rules().get("event_recap", {}).get(event_id)
-    if recap and recap in set(published["article_no"]):
-        return registry.article(recap), "행사 후기 글"
-    for topic in person.interests:
+    for topic in person.interests_at(registry, cutoff):
         hit = published[published["topic"] == topic].sort_values("published_on")
         if len(hit):
             return registry.article(int(hit.iloc[-1]["article_no"])), f"관심 주제: {topic}"
-    if person.audience:
-        hit = published[(published["audience"] == person.audience)
+    recap = rules().get("event_recap", {}).get(event_id)
+    if recap and recap in set(published["article_no"]):
+        return registry.article(recap), "행사 후기 글"
+    profile = person.profile_at(cutoff)
+    if profile and profile.audience:
+        hit = published[(published["audience"] == profile.audience)
                         & (published["topic"] != "행사 후기")].sort_values("published_on")
         if len(hit):
             return registry.article(int(hit.iloc[-1]["article_no"])), "대상 독자 추정"
@@ -54,12 +56,13 @@ def article_for_person(registry: Registry, person: Person, event_id: str, as_of:
 
 
 def new_article_for_interests(registry: Registry, person: Person, after: date, as_of: date,
-                              exclude: set[int] = frozenset()) -> tuple[dict | None, str | None]:
+                              exclude: set[int] = frozenset(), *,
+                              interests: list[str] | None = None) -> tuple[dict | None, str | None]:
     """after 이후 as_of까지 새로 나온 글 중 관심 주제에 맞는 글. 관심 주제가 없으면 보내지 않습니다."""
     window = registry.articles[(registry.articles["published_on"] > after)
                                & (registry.articles["published_on"] <= as_of)
                                & ~registry.articles["article_no"].isin(exclude)]
-    for topic in person.interests:
+    for topic in person.interests if interests is None else interests:
         hit = window[window["topic"] == topic].sort_values("published_on")
         if len(hit):
             return registry.article(int(hit.iloc[-1]["article_no"])), topic

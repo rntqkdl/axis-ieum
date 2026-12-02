@@ -3,7 +3,13 @@
 @tailwind utilities;
 
 @layer base {
-  html { -webkit-font-smoothing: antialiased; scroll-padding-top: 5rem; }
+  html { -webkit-font-smoothing: antialiased; scroll-padding-top: calc(var(--workspace-header-height, 0px) + 1rem); }
+  @media (width < 640px) {
+    html:has(#mobile-operations-nav) {
+      --workspace-bottom-nav-height: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+      scroll-padding-bottom: calc(var(--workspace-bottom-nav-height) + 1rem);
+    }
+  }
   body { @apply bg-canvas font-sans text-ink text-sm; }
   .num { font-variant-numeric: tabular-nums; }
   ::selection { @apply bg-brand-100 text-ink; }
@@ -13,9 +19,9 @@
 @layer components {
   .workspace-width { @apply mx-auto max-w-[1440px] px-4 sm:px-6 xl:px-8; }
   .page-title {
-    font-size: clamp(1.625rem, 1.45rem + .75vw, 2.125rem);
-    line-height: 1.24;
-    letter-spacing: -.025em;
+    font-size: clamp(1.875rem, 1.43rem + 1.2vw, 2.625rem);
+    line-height: 1.14;
+    letter-spacing: -.035em;
     font-weight: 650;
     word-break: keep-all;
     overflow-wrap: anywhere;
@@ -28,7 +34,7 @@
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
-  .card { @apply bg-white rounded-xl border border-line; }
+  .card { @apply border border-line bg-white; }
   .eyebrow { @apply text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3; }
   .btn { @apply inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:h-9; }
   .btn-primary { @apply btn bg-brand text-white hover:bg-brand-600; }
@@ -39,6 +45,18 @@
   .th { @apply text-left text-xs font-medium text-ink-3 px-4 h-10 border-b border-line bg-canvas whitespace-nowrap; }
   .td { @apply px-4 py-2 h-12 border-b border-line/80 text-sm whitespace-nowrap; }
   .row-hover { @apply hover:bg-subtle cursor-pointer transition-colors; }
+}
+
+@media (max-width: 639px) and (max-height: 620px) {
+  .overview-focus-link { min-height: 5.5rem; }
+  .overview-focus-link > h2 { @apply sr-only; }
+  .overview-attendance-progress,
+  .overview-schedule-rows { display: none; }
+  .overview-schedule-peek { display: block; }
+}
+
+@media (min-width: 640px) and (max-height: 640px) {
+  main.overview-workspace { padding-block: 1.5rem; }
 }
 
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }

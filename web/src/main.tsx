@@ -9,6 +9,7 @@ import { AsOfContext } from "./lib/api";
 import { lightTheme } from "./lib/theme";
 import { Loading, ToastProvider } from "./components/ui";
 import Layout from "./components/Layout";
+import RouteScroll from "./components/RouteScroll";
 import Overview from "./pages/Overview";
 
 const Programs = lazy(() => import("./pages/Programs"));
@@ -39,6 +40,7 @@ function App() {
         <FluentProvider theme={lightTheme} className="min-h-screen">
           <ToastProvider>
             <BrowserRouter>
+              <RouteScroll />
               <Suspense fallback={<Loading label="화면을 여는 중" />}>
                 <Routes>
                   <Route path="ticket/:token" element={<Ticket />} />
