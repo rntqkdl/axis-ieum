@@ -64,13 +64,10 @@ export default function Analytics() {
       ) : <>
 
       <section className="mb-8 min-w-0 border-t border-line-strong pt-4" aria-labelledby="performance-summary-title">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="performance-summary-title" className="section-title">목표 대비 성과</h2>
-          <p className="text-xs text-ink-2">메일 발송은 데모 기록</p>
-        </div>
+        <h2 id="performance-summary-title" className="section-title">목표 대비 성과</h2>
         <dl className="mb-3 mt-4 grid divide-y divide-line md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] md:divide-x md:divide-y-0">
           <SummaryMetric label={ns.label} value={nsPct === null ? "—" : formatGoalPct(nsPct, ns.target_pct)}
-            detail={ns.base ? `참석 ${ns.base}건 중 ${ns.value}건` : "집계할 참석 기록 없음"} target={`${ns.target_pct}%`}
+            detail={ns.base ? `${ns.value.toLocaleString("ko-KR")} / ${ns.base.toLocaleString("ko-KR")}건` : "집계 대상 없음"} target={`${ns.target_pct}%`}
             comparison={nsPct === null ? undefined : { value: nsPct, target: ns.target_pct }} emphasize />
           <SummaryMetric label="첫 연락 일정 준수" value={speed.events ? `${speed.on_target}/${speed.events}` : "—"}
             unit={speed.events ? "개 행사" : undefined}
@@ -100,6 +97,7 @@ export default function Analytics() {
           <details className="min-w-0 text-xs text-ink-2">
             <summary className="w-fit min-h-11 cursor-pointer py-3 font-medium text-info hover:underline">집계 기준 보기</summary>
             <ul className="max-w-[76ch] space-y-1.5 pb-2 leading-5">
+              <li>메일 지표는 저장된 발송 기록을 기준으로 계산합니다.</li>
               <li>맞춤 감사 메일은 행사 후 이틀 이상 지난 참석 건 중 D+2 이내에 발송 기록이 남은 건을 셉니다.</li>
               <li>첫 연락 일정은 일정이 정해졌거나 기한이 지난 행사를 셉니다.</li>
               <li>맞춤 메일 비율은 전체 발송 기록에서 본인 신호에 맞춘 메일의 비율입니다.</li>
@@ -237,17 +235,14 @@ function LeadOutcomes({ kpis, slaDays }: { kpis: Kpis; slaDays: number }) {
   const onTime = work?.on_time ?? leads.sla_met;
   const late = work?.contacted_late ?? leads.closed - leads.sla_met;
   const overdue = work?.overdue_open ?? leads.overdue;
-  const simulated = work?.simulated ?? leads.simulated;
   const measurable = work && base > 0 && onTime + late + overdue === base;
   return (
     <section aria-labelledby="lead-sla-title" className="min-w-0 border-t border-line-strong pt-3">
-      <h2 id="lead-sla-title" className="section-title">영업 연락 기한 준수</h2>
-      <p className="mt-1 text-sm leading-5 text-ink-2">{work ? `업무 전달 후 ${slaDays}일 이내 · 기한이 지난 업무 기준` :
-        `최초 전달 후 ${slaDays}일 이내 · 연락 완료 기록 기준`}</p>
+      <h2 id="lead-sla-title" className="section-title">연락 기한 준수율</h2>
       <p className="num mb-4 mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-3xl font-semibold leading-none tracking-tight text-ink">
         {formatPercentage(onTime, base)}
         <span className="text-sm font-normal text-ink-2">
-          {base > 0 ? `${base}건 중 ${onTime}건` : work ? "기한이 지난 업무 없음" : "아직 연락 완료 기록 없음"}
+          {base > 0 ? `${base}건 중 ${onTime}건` : "집계 대상 없음"}
         </span>
       </p>
       {measurable && <div className="mb-3">
@@ -264,8 +259,14 @@ function LeadOutcomes({ kpis, slaDays }: { kpis: Kpis; slaDays: number }) {
         </>}
         <div className="flex items-baseline justify-between gap-2 py-2 text-sm"><dt className="text-ink-2">미연락 · 기준일 또는 이후 마감</dt><dd className="num shrink-0 font-medium">{work?.upcoming_open ?? leads.open - leads.overdue}건</dd></div>
         {work && <div className="flex items-baseline justify-between gap-2 py-2 text-sm"><dt className="text-ink-2">미팅 일정 확정 기록</dt><dd className="num shrink-0 font-medium">{work.meetings_scheduled}건</dd></div>}
-        {simulated > 0 && <div className="flex items-baseline justify-between gap-2 py-2 text-xs text-ink-2"><dt>데모 가정 · 집계 제외</dt><dd className="num shrink-0">{simulated}건</dd></div>}
       </dl>
+      <details className="border-t border-line text-xs text-ink-2">
+        <summary className="w-fit min-h-11 cursor-pointer py-3 font-medium text-info hover:underline">연락 지표 집계 기준</summary>
+        <p className="pb-3 leading-5">
+          {work ? "연락 기한이 지난 업무에서 기한 내에 연락을 완료한 비율입니다." : "연락 완료 기록에서 기한 내에 연락을 완료한 비율입니다."}
+          {" "}연락 기한은 업무 전달 후 {slaDays}일이며 예시 기록은 집계에서 제외합니다.
+        </p>
+      </details>
     </section>
   );
 }

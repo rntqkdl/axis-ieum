@@ -114,7 +114,7 @@ export default function ProgramDetail() {
     : followupChecked ? "대상 없음" : "대상 확인 대기");
   const workDetails: Partial<Record<WorkKind, string>> = {
     close: `신청 ${data.applied}명 · 참석 ${data.attended}명`,
-    "mail-due": `${data.mail_ready ?? mailCounts(data.steps).due}통 · 데모 발송 기록`,
+    "mail-due": `${data.mail_ready ?? mailCounts(data.steps).due}통`,
     "mail-pending": `${data.pending}통`,
     ...(data.followups_due_on && {
       followup: `확인 기한 ${formatKoreanDate(data.followups_due_on, true)}`,
@@ -129,7 +129,7 @@ export default function ProgramDetail() {
       const result = value as { saved: number; new_leads: number; already_closed: boolean };
       setConfirmClose(false);
       const text = result.already_closed ? "이미 마감한 행사입니다."
-        : `행사를 마감했습니다. ${result.saved ? `감사·자료 초안 ${result.saved}통을 저장했습니다.` : "이 작업에서 저장한 초안이 없습니다."}${result.new_leads ? ` 새로 연락할 일 ${result.new_leads}건이 생겼습니다.` : ""}`;
+        : `행사를 마감했습니다. ${result.saved ? `감사·자료 초안 ${result.saved}통을 저장했습니다.` : "새로 저장한 초안이 없습니다."}${result.new_leads ? ` 연락 업무 ${result.new_leads}건을 추가했습니다.` : ""}`;
       setLastDraftResult({ scope: draftScope, kind: "d1", text, saved: result.saved });
     },
     onError: (failure) => toast(failure.message, "bad"),
@@ -138,7 +138,7 @@ export default function ProgramDetail() {
     onSuccess: (value) => {
       const result = value as { saved: number; deferred: number; awaiting_window?: boolean };
       const text = result.saved ? `후속 글 초안 ${result.saved}통을 저장했습니다.${result.deferred ? ` 발송 간격에 맞춰 ${result.deferred}통의 예정일을 조정했습니다.` : ""}`
-        : result.awaiting_window ? "현재 추가 대상은 없습니다. 예정일에 새 글을 다시 확인할 수 있습니다."
+        : result.awaiting_window ? "예정일에 새 글을 다시 확인해 주세요."
           : "추가로 준비할 후속 글이 없습니다.";
       setLastDraftResult({ scope: draftScope, kind: "followup", text, saved: result.saved });
     },
@@ -225,7 +225,7 @@ export default function ProgramDetail() {
               <span>신청 {data.applied}명{!planned && ` · 참석 ${data.attended}명`}</span>
               {data.closed_at && <span>마감 <time dateTime={data.closed_at.slice(0, 10)}>{fmtDate(data.closed_at.slice(0, 10), true)}</time></span>}
             </p>
-            {data.onsite_enabled && <JourneyLink to={onsitePath}>{data.closed ? "현장 기록 보기" : "현장 운영으로 이동"}</JourneyLink>}
+            {data.onsite_enabled && <JourneyLink to={onsitePath}>{data.closed ? "현장 기록 보기" : "현장 운영 보기"}</JourneyLink>}
           </JourneyStep>
           <JourneyStep id="first-touch" timing="마감 후" title="감사·자료 메일" current={current}
             status={mailStatus(d1) ?? (data.closed ? "대상자 없음" : "행사 마감 후 준비")}>
@@ -277,7 +277,7 @@ export default function ProgramDetail() {
             {draftResult?.kind === "followup" && <DraftReceipt result={draftResult} id={id} className="mt-3 px-3" />}
           </JourneyStep>
           <JourneyStep id="results" timing="성과" title="이 행사의 결과와 다음 기획" current={current}
-            status={planned ? "행사일 이후" : "기준일 결과"}>
+            status={planned ? "행사 후 집계" : undefined}>
             <JourneyLink to={analyticsPath}>이 행사 성과 분석</JourneyLink>
           </JourneyStep>
         </ol>
@@ -385,7 +385,7 @@ function currentStep(kind: WorkKind, groups: { id: JourneyId; steps: Step[] }[])
 }
 
 function JourneyStep({ id, timing, title, status, current, children }: {
-  id: JourneyId; timing: string; title: string; status: string; current: JourneyId; children: ReactNode;
+  id: JourneyId; timing: string; title: string; status?: string; current: JourneyId; children: ReactNode;
 }) {
   const active = current === id;
   return (
@@ -399,7 +399,7 @@ function JourneyStep({ id, timing, title, status, current, children }: {
         <span className={clsx("num whitespace-nowrap text-xs font-medium leading-6", active ? "text-info" : "text-ink-2")}>{timing}</span>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:gap-x-3">
           <h3 className="min-w-0 break-keep text-base font-semibold leading-6 [overflow-wrap:anywhere]">{title}</h3>
-          <span className={clsx("text-xs leading-5", active ? "font-medium text-info" : "text-ink-2")}>{status}</span>
+          {status && <span className={clsx("text-xs leading-5", active ? "font-medium text-info" : "text-ink-2")}>{status}</span>}
         </div>
         <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">{children}</div>
       </div>
@@ -428,10 +428,10 @@ function mailCounts(steps: Step[]) {
 
 function mailStatus(steps: Step[]) {
   const { due, pending, approved, sent, skipped } = mailCounts(steps);
-  if (due) return "기록할 수 있는 메일 있음";
-  if (pending) return "초안 검토 대기";
+  if (due) return "발송 기록 가능";
+  if (pending) return "검토 대기";
   if (approved) return "승인 완료";
-  if (sent) return "데모 발송 기록 완료";
+  if (sent) return "발송 기록 완료";
   if (skipped) return "발송 대상 제외";
 }
 
@@ -464,14 +464,14 @@ function EventDraftShelf({ eventId, canInvite, invites, firstTouch, followups }:
 
   return (
     <section aria-labelledby="draft-shelf-heading" className="mb-5 min-w-0 border-y border-line bg-white px-4 py-4 sm:mb-6 sm:px-6 sm:py-5">
-      <h2 id="draft-shelf-heading" className="section-title mb-2">이 행사의 메일 초안</h2>
+      <h2 id="draft-shelf-heading" className="section-title mb-2">메일 진행 상태</h2>
       <ul className={clsx("grid min-w-0 divide-y divide-line border-y border-line lg:divide-x lg:divide-y-0",
         shown.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
         {shown.map((stage) => {
           const counts = mailCounts(stage.steps);
           const next = counts.pending ? { status: "pending", count: counts.pending, label: "검토할 초안" } as const
             : counts.approved ? { status: "approved", count: counts.approved, label: "승인한 메일" } as const
-              : counts.sent ? { status: "sent", count: counts.sent, label: "데모 발송 기록" } as const
+              : counts.sent ? { status: "sent", count: counts.sent, label: "발송 기록" } as const
                 : counts.skipped ? { status: "skipped", count: counts.skipped, label: "제외한 메일" } as const : null;
           return (
             <li key={stage.kind} className="min-w-0">
@@ -517,7 +517,7 @@ function StepRow({ eventId, kind, step, ready, showDate = true }: {
           {pending > 0 && <JourneyLink to={reviewPath(eventId, kind, "pending", type)} ariaLabel={`${step.label} 검토할 초안 ${pending}통`}>검토할 초안 {pending}통</JourneyLink>}
           {due > 0 && <JourneyLink to={reviewPath(eventId, kind, "approved", type, true)} ariaLabel={`${step.label} 발송 기록 가능 ${due}통`}>발송 기록 가능 {due}통</JourneyLink>}
           {approved > due && <JourneyLink to={reviewPath(eventId, kind, "approved", type)} ariaLabel={`${step.label} 승인한 메일 ${approved}통`}>승인 {approved}통</JourneyLink>}
-          {sent > 0 && <JourneyLink to={reviewPath(eventId, kind, "sent", type)} ariaLabel={`${step.label} 데모 발송 기록 ${sent}통`}>데모 발송 기록 {sent}통</JourneyLink>}
+          {sent > 0 && <JourneyLink to={reviewPath(eventId, kind, "sent", type)} ariaLabel={`${step.label} 발송 기록 ${sent}통`}>발송 기록 {sent}통</JourneyLink>}
           {skipped > 0 && <JourneyLink to={reviewPath(eventId, kind, "skipped", type)} ariaLabel={`${step.label} 제외한 메일 ${skipped}통`}>대상 제외 {skipped}통</JourneyLink>}
         </div>
       ) : <p className="mt-1 text-xs text-ink-2">{status}</p>}

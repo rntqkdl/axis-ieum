@@ -12,6 +12,7 @@ reports/*
 web/node_modules/
 web/dist/
 web/tsconfig.tsbuildinfo
+!/web/public/ieum-mark.svg
 
 # 프로그램 제공 RFP 원문은 공개 저장소에 올리지 않음 (로컬에만 보관)
 engagement/rfp/*.pdf

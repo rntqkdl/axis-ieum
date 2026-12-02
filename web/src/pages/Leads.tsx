@@ -42,7 +42,7 @@ const ACTION_ICON = { size: 16, strokeWidth: 1.8, "aria-hidden": true } as const
 const REQUEST_SOURCE = { note: "현장 메모", survey: "설문 응답", question: "사전 질문", contact: "후속 연락 기록" };
 const QUESTION_MAIL_STATUS: Record<LeadQuestionMail["status"], string> = {
   pending: "감사 메일 초안 · 승인 대기", approved: "감사 메일 승인 완료",
-  recorded: "감사 메일 발송 기록 · 데모", skipped: "감사 메일 발송 제외",
+  recorded: "감사 메일 발송 기록", skipped: "감사 메일 발송 제외",
 };
 
 type View = (typeof VIEWS)[number]["value"];
@@ -51,7 +51,7 @@ const QUEUE_HEADINGS: Record<View, string> = {
   open: "연락할 대상",
   overdue: "연락 기한이 지난 대상",
   "due-soon": "이틀 안에 연락할 대상",
-  closed: "저장한 연락 기록",
+  closed: "연락 결과",
   all: "전체 연락 업무",
 };
 
@@ -70,9 +70,7 @@ const statusColumns = "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_6rem_5rem_1re
 
 function DeadlineStatus({ lead }: { lead: Lead }) {
   const { color, label } = SLA[lead.sla];
-  return <span className={clsx("num whitespace-nowrap text-xs font-semibold", lead.simulated ? "text-ink-2" : color)}>
-    {lead.simulated ? "데모 가정" : label(lead.days_left)}
-  </span>;
+  return <span className={clsx("num whitespace-nowrap text-xs font-semibold", color)}>{label(lead.days_left)}</span>;
 }
 
 export default function Leads() {
@@ -111,7 +109,7 @@ export default function Leads() {
   const { asOf } = useAsOf();
 
   const views = useMemo(() => {
-    const all = (data ?? []).filter((lead) => (!dueOn || lead.due_on === dueOn) &&
+    const all = (data ?? []).filter((lead) => (lead.status === "open" || !lead.simulated) && (!dueOn || lead.due_on === dueOn) &&
       (!eventId || lead.event_id === eventId || lead.related_event_ids?.includes(eventId)));
     const open = all.filter((lead) => lead.status === "open");
     return {
@@ -132,17 +130,6 @@ export default function Leads() {
 
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
-
-  const closedLeads = views.closed.filter((lead) => lead.follow_up_id === undefined);
-  const realClosed = closedLeads.filter((lead) => !lead.simulated);
-  const simulatedCount = closedLeads.length - realClosed.length;
-  const onTimeRate = realClosed.length
-    ? `${Math.round((realClosed.filter((lead) => lead.sla === "met").length / realClosed.length) * 100)}%`
-    : "—";
-  const priorityCounts = new Map<number, number>();
-  for (const lead of views.all) {
-    if (lead.follow_up_id === undefined) priorityCounts.set(lead.priority, (priorityCounts.get(lead.priority) ?? 0) + 1);
-  }
 
   const selectView = (next: View) => {
     if (next === view) return;
@@ -223,7 +210,7 @@ export default function Leads() {
 
   return (
     <>
-      <PageHeader title="리드" description="참가자의 요청과 연락 기한을 확인하고, 실제로 연락한 뒤 결과를 기록하세요." />
+      <PageHeader title="리드" />
 
       {eventId && (
         <EventFlowContext eventId={eventId} eventName={eventInfo?.name} eventDate={eventInfo?.date} step="영업 연락" anchor="leads" />
@@ -249,10 +236,7 @@ export default function Leads() {
           </div>
         </div>
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2 pt-4 sm:px-5">
-          <div className="min-w-0">
-            <h2 id="lead-queue-heading" ref={queueHeading} tabIndex={-1} className="section-title">{QUEUE_HEADINGS[view]}</h2>
-            <p className="num mt-1 text-xs text-ink-2"><time dateTime={asOf}>{fmtDate(asOf, true)}</time> 기준 · {list.length}건</p>
-          </div>
+          <h2 id="lead-queue-heading" ref={queueHeading} tabIndex={-1} className="section-title">{QUEUE_HEADINGS[view]}</h2>
           <div role="group" aria-label="리드 기한 필터" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <label htmlFor="lead-due-date" className="text-xs font-medium text-ink-2">연락 기한</label>
             <input id="lead-due-date" ref={dueDateInput} type="date" value={dueOn ?? ""} onChange={(event) => changeDueDate(event.target.value)}
@@ -266,21 +250,15 @@ export default function Leads() {
           </div>
         </header>
         <details className="border-b border-line px-4 sm:px-5">
-          <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-ink sm:min-h-0 sm:py-2.5">연락 순서를 정하는 기준</summary>
-          <p className="mb-3 max-w-[65ch] break-keep text-xs text-ink-2 [overflow-wrap:anywhere]">연락 요청과 영업 질문은 바로 전달합니다. 나머지는 리드 점수 55점 이상일 때 전달합니다. 우선순위가 같으면 연락 기한이 빠른 순으로 표시합니다.</p>
-          <dl className="mb-3 flex flex-wrap items-baseline gap-x-1.5 text-xs text-ink-2">
-            <dt>기한 준수율</dt>
-            <dd className="num font-semibold text-ink">{onTimeRate}</dd>
-            <dd>{realClosed.length ? `실제 연락 ${realClosed.length}명` : "실제 연락 기록 없음"}{simulatedCount > 0 && ` · 데모 ${simulatedCount}명 제외`}</dd>
-          </dl>
-          <dl className="mb-3 grid max-w-sm grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-xs">
+          <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-ink sm:min-h-0 sm:py-2.5">우선순위 기준</summary>
+          <p className="mb-3 max-w-[65ch] break-keep text-xs text-ink-2 [overflow-wrap:anywhere]">연락 요청과 영업 질문은 바로 전달합니다. 나머지는 리드 점수 55점부터 전달합니다. 우선순위가 같으면 연락 기한이 가까운 순입니다.</p>
+          <dl className="mb-3 grid max-w-sm grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
             {PRIORITIES.map((label, index) => {
               const priority = index + 1;
               return (
                 <div key={label} className="contents">
                   <dt className="num font-medium">P{priority}</dt>
                   <dd className="text-ink-2">{label}</dd>
-                  <dd className="num text-right text-ink-2">{priorityCounts.get(priority) ?? 0}명</dd>
                 </div>
               );
             })}
@@ -292,7 +270,7 @@ export default function Leads() {
           <>
             <div aria-hidden="true" className={clsx("hidden gap-4 border-b border-line bg-canvas px-5 py-2.5 text-xs font-medium text-ink-2 md:grid", queueColumns, showRowStatus && statusColumns)}>
               <span>연락 대상 · 담당자</span><span>전달 사유</span><span className="text-right">연락 기한</span>
-              {showRowStatus && <span className="hidden text-right xl:inline">연락 상태</span>}<span />
+              {showRowStatus && <span className="hidden text-right xl:inline">연락 결과</span>}<span />
             </div>
             <ul className="divide-y divide-line/80">
               {list.map((lead) => (
@@ -304,8 +282,8 @@ export default function Leads() {
                       {(lead.company || lead.title) && <span className="mt-0.5 block text-xs leading-5 text-ink-2">
                         {[lead.company, lead.title].filter(Boolean).join(" · ")}
                       </span>}
-                      {(lead.assignee || lead.assignment_available) && <span className="block text-xs leading-5 text-ink-2">
-                        담당 <span className={lead.assignee ? "font-medium text-ink" : undefined}>{lead.assignee || "미지정"}</span>
+                      {(lead.assignee || (lead.status === "open" && lead.assignment_available)) && <span className="block text-xs leading-5 text-ink-2">
+                        {lead.assignee ? <>담당 <span className="font-medium text-ink">{lead.assignee}</span></> : "담당자 미지정"}
                       </span>}
                     </span>
                     <span className="col-span-2 col-start-1 row-start-2 min-w-0 break-keep text-sm [overflow-wrap:anywhere] md:col-span-1 md:col-start-auto md:row-start-auto">
@@ -319,13 +297,14 @@ export default function Leads() {
                             lead.follow_up_id !== undefined ? "추가 요청" : null,
                           ].filter(Boolean).join(" · ")}
                         </span>}
+                      {lead.status !== "open" && <span className="mt-0.5 block text-xs text-ink-2 xl:hidden">{lead.outcome ? OUTCOMES[lead.outcome] : "연락 완료"}</span>}
                     </span>
                     <span className="col-start-2 row-start-1 grid min-w-0 justify-items-end gap-0.5 md:col-start-auto md:row-start-auto">
                       <DeadlineStatus lead={lead} />
                       <time dateTime={lead.due_on} className="num text-xs text-ink-2">{fmtDate(lead.due_on)}</time>
                     </span>
                     {showRowStatus && <span className="hidden text-right text-xs text-ink-2 xl:inline">
-                      {lead.status === "open" ? "미연락" : lead.simulated ? "데모 연락" : "연락 완료"}
+                      {lead.status === "open" ? "연락 대기" : lead.outcome ? OUTCOMES[lead.outcome] : "연락 완료"}
                     </span>}
                     <ChevronRight {...ACTION_ICON} className="col-start-3 row-start-1 mt-0.5 shrink-0 justify-self-end text-ink-3 md:col-start-auto md:row-start-auto" />
                   </button>
@@ -427,7 +406,7 @@ function LeadPanel({ lead, draft, saving, saveError, onDraftChange, onContacted 
           aria-controls="lead-contact-form" className="mt-1 !min-h-11 !px-0 !text-info sm:!hidden" onClick={() => {
             resultForm.current?.scrollIntoView?.({ block: "start" });
             resultForm.current?.focus({ preventScroll: true });
-          }}>연락 결과로 이동</Button>}
+          }}>연락 결과 기록</Button>}
       </header>
 
       <div className="px-4 py-5 sm:px-6">
@@ -483,7 +462,7 @@ function LeadPanel({ lead, draft, saving, saveError, onDraftChange, onContacted 
         ) : (
           <div ref={recordedStatus} tabIndex={-1} className="border-t border-line pt-3 text-xs leading-5 text-ink-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className={clsx("font-semibold", !lead.simulated && "text-good")}>{lead.simulated ? "연락 기록" : "연락 완료"}</span>
+              <span className="font-semibold text-good">연락 완료</span>
               {lead.contacted_on && <time dateTime={lead.contacted_on} className="num">{fmtDate(lead.contacted_on)}</time>}
               <span className="text-ink">{lead.outcome ? OUTCOMES[lead.outcome] : "결과 미기록"}</span>
             </div>

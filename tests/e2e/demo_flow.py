@@ -33,7 +33,8 @@ def main() -> int:
         page.on("pageerror", lambda e: errors.append(str(e)))
 
         # 1~4: 기준일 9/30 화면들이 오류 없이 열리는지
-        page.goto(f"{base}/"); page.evaluate("localStorage.setItem('ieum.asOf','2026-09-30')")
+        page.goto(f"{base}/")
+        page.locator("#workspace-date").fill("2026-09-30")
         for path in ["/", "/programs", "/review", "/leads", "/contacts", "/content", "/analytics", "/policies", "/onsite"]:
             page.goto(f"{base}{path}"); page.wait_for_timeout(900)
         checks.append(("모든 화면 열림", not errors))
@@ -96,9 +97,9 @@ def main() -> int:
         expect(page.get_by_text("초대 초안 1통을 검토함에 넣었습니다.")).to_be_visible()
         checks.append(("초대 요청 초안 생성", any(m["kind"] == "colleague_invite" for m in api(base, "/api/messages?event=E07"))))
 
-        # 6: 기준일 이동 → 체크인 → 메모 → 리드 → 행사 복귀
+        # 6: 행사일 보기 → 체크인 → 메모 → 리드 → 행사 복귀
         page.goto(f"{base}/onsite?event=E07")
-        page.get_by_role("button", name="데모 기준일 맞추기").click()
+        page.get_by_role("button", name="행사일로 보기").click()
         code = next(a["code"] for a in api(base, "/api/onsite/E07?as_of=2026-10-22")["attendees"] if not a["checked_in_at"])
         page.get_by_role("link", name="체크인 화면").click(); page.wait_for_timeout(1000)
         page.fill("input[placeholder='입장 코드 6자리']", code); page.get_by_role("button", name="확인").click(); page.wait_for_timeout(1200)
@@ -118,7 +119,7 @@ def main() -> int:
         checks.append(("체크인에서 선택한 행사로 복귀", True))
 
         # 7: 상태와 검색어가 행사 상세에서 돌아올 때 유지되는지 확인
-        page.evaluate("localStorage.setItem('ieum.asOf', '2026-09-30')")
+        page.locator("#workspace-date").fill("2026-09-30")
         page.goto(f"{base}/programs?stage=upcoming&q=E07")
         expect(page.get_by_role("heading", name="표준 후속 여정")).to_be_visible()
         expect(page.get_by_role("tab", name=re.compile(r"^예정"))).to_have_attribute("aria-selected", "true")
@@ -130,7 +131,7 @@ def main() -> int:
         checks.append(("행사 목록 검색과 상태 복원", True))
 
         # 8: 일정에 맞춰 종료하고 해당 행사 검토함으로 연결
-        page.evaluate("localStorage.setItem('ieum.asOf', '2026-10-22')")
+        page.locator("#workspace-date").fill("2026-10-22")
         page.goto(f"{base}/programs/E07")
         expect(page.locator("#onsite")).to_have_attribute("aria-current", "step")
         page.get_by_role("button", name="행사 종료 처리").click()

@@ -61,8 +61,6 @@ export default function Contacts() {
   return (
     <>
       <PageHeader title="연락처 · 계정"
-        description={tab === "contacts" ? "참가자를 찾아 행사 이력과 수신 동의 정보를 확인하세요."
-          : "같은 회사의 참가자와 구매 역할을 함께 확인하세요."}
         actions={<Link to="/leads?view=open" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline">
           연락 업무 열기<ChevronRight size={16} aria-hidden="true" />
         </Link>} />
@@ -76,7 +74,7 @@ export default function Contacts() {
           <div className="min-w-0 border-y border-line bg-white">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-line bg-canvas px-3 py-3 sm:px-4">
               <div className="grid w-full min-w-0 items-center gap-x-3 gap-y-1.5 sm:flex sm:w-auto sm:flex-wrap">
-                <Input className="min-h-11 w-full min-w-0 sm:w-64" aria-label="연락처 검색" contentBefore={<Search size={16} aria-hidden="true" />}
+                <Input className="min-h-11 w-full min-w-0 sm:w-64" aria-label="연락처 목록 검색" contentBefore={<Search size={16} aria-hidden="true" />}
                   placeholder="이름, 회사, 이메일" value={q} onChange={(_, item) => updateParam("q", item.value, true)} />
                 <p aria-live="polite" className="num text-xs text-ink-2">{data && !error ? `결과 ${data.length}명` : ""}</p>
               </div>

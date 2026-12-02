@@ -22,7 +22,7 @@ interface Data {
   pool?: { role: string; accounts: number; event_types: string[] }[];
 }
 interface InviteResult { saved: number; skipped: { email: string; reason: string }[] }
-const DRAFT: Record<DraftStatus, string> = { pending: "초안 열기", approved: "승인한 메일 열기", sent: "데모 발송 기록 열기", skipped: "제외한 메일 열기" };
+const DRAFT: Record<DraftStatus, string> = { pending: "초안 열기", approved: "승인한 메일 열기", sent: "발송 기록 열기", skipped: "제외한 메일 열기" };
 
 export default function Invites({ eventId }: { eventId: string }) {
   const { asOf } = useAsOf();
@@ -75,7 +75,7 @@ export default function Invites({ eventId }: { eventId: string }) {
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0 flex-1 basis-60">
               <h4 id="invite-accounts-heading" className="text-sm font-semibold">동반 참석 요청 추천 <span className="num">{recommendedAccounts}곳</span></h4>
-              <p className="mt-1 text-xs leading-5 text-ink-2">메일 수신에 동의한 기존 참석자입니다. 요청할 사람을 고르면 초안을 만들고 검토함에 저장합니다.</p>
+              <p className="mt-1 text-xs leading-5 text-ink-2">메일 수신에 동의한 기존 참석자만 추천합니다.</p>
             </div>
             <Button appearance="primary" className="min-h-11" icon={<FilePlus2 size={16} aria-hidden="true" />} disabled={!selectedEmails.length || act.isPending}
               onClick={() => act.mutate({ path: `/api/onsite/${encodeURIComponent(eventId)}/invites`, body: { emails: selectedEmails } }, {
@@ -147,7 +147,7 @@ export default function Invites({ eventId }: { eventId: string }) {
           )}
         </section>
       ) : (
-        <p className="text-sm text-ink-2">초대 준비 기한이 지났습니다. 만들어 둔 초안과 발송 기록은 검토함에서 확인할 수 있습니다.</p>
+        <p className="text-sm text-ink-2">초대 준비 기한이 지났습니다.</p>
       )}
 
       {!!data.pool?.length && (

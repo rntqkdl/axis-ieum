@@ -72,7 +72,7 @@ export default function Policies() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl">
-      <PageHeader title="정책" description="메일을 승인하거나 수정해야 하는 이유와 연락 가능 기준을 확인합니다."
+      <PageHeader title="정책"
         actions={<Link to="/review?level=block" className="btn-secondary">수정할 메일 보기</Link>} />
       <div className="grid min-w-0 items-start gap-5 min-[900px]:grid-cols-[11rem_minmax(0,1fr)] min-[900px]:gap-8">
         <nav aria-label="정책 목차" className="flex min-w-0 flex-wrap gap-x-2 border-y border-line min-[900px]:sticky min-[900px]:top-[calc(var(--workspace-header-height,4rem)+1rem)] min-[900px]:grid min-[900px]:border-b-0 min-[900px]:pt-2">
@@ -94,10 +94,10 @@ export default function Policies() {
             <h2 className="section-title mb-3 !text-xl" id="outreach-policy-title">연락 정책</h2>
             <div className="grid min-w-0 gap-5 min-[1080px]:grid-cols-2 min-[1080px]:gap-7">
               <div>
-                <h3 className="mb-1 text-sm font-semibold">수신 동의</h3>
+                <h3 className="mb-1 text-sm font-semibold">수신 상태별 발송 범위</h3>
                 <Row k="수신 동의" v="감사 · 질문 답변 · 관심 글 · D+14 글 · 다음 행사 초대 · 뉴스레터" prose />
                 <Row k="수신 미동의 참석자" v="감사 · 발표 자료 · 설문 · 본인 질문에 대한 답" prose />
-                <Row k="불참 + 미동의" v="보내지 않음" />
+                <Row k="불참·미동의" v="보내지 않음" />
               </div>
               <div>
                 <h3 className="mb-1 text-sm font-semibold">발송 빈도</h3>
@@ -193,7 +193,6 @@ export default function Policies() {
               <Badge className="ml-2" tone={data.ontology.reviewed ? "good" : "warn"}>{data.ontology.reviewed ? "검수 완료" : `v${data.ontology.version} · 검수 전`}</Badge>
             </summary>
             <div className="pb-5">
-              <p className="mb-3 text-sm text-ink-2">질문·주제·제품·글의 관계에서 리드의 근거와 다음 행동을 확인할 수 있습니다.</p>
               <div className="grid min-w-0 gap-5 min-[1080px]:grid-cols-2">
                 <div>
                   <h3 className="mb-2 text-sm font-semibold">개념</h3>

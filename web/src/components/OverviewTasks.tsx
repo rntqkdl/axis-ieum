@@ -50,16 +50,16 @@ export function buildOverviewTasks(attention: Overview["attention"], asOf: strin
     id: "fix-mail", title: "수정이 필요한 메일", count: { value: attention.mail_to_fix, unit: "통" },
     hint: "승인 전에 고칠 초안", warning: true, targets: [{ to: "/review?level=block" }],
   });
+  if (attention.leads_due_soon) first.push({
+    id: "upcoming-contacts", title: "이틀 안에 할 연락", count: { value: attention.leads_due_soon, unit: "건" },
+    hint: "연락할 대상과 기한 확인", targets: [{ to: "/leads?view=due-soon" }],
+  });
   if (attention.approved_due?.length) first.push({
-    id: "record-mail", title: "메일 발송 기록 남기기",
+    id: "record-mail", title: "승인 메일 확인",
     targets: attention.approved_due.map((mail) => ({
       to: `/review?event=${encodeURIComponent(mail.event_id)}&status=approved&due=1`,
       name: mail.name, count: { value: mail.count, unit: "통" },
     })),
-  });
-  if (attention.leads_due_soon) first.push({
-    id: "upcoming-contacts", title: "이틀 안에 할 연락", count: { value: attention.leads_due_soon, unit: "건" },
-    hint: "연락할 대상과 기한 확인", targets: [{ to: "/leads?view=due-soon" }],
   });
   if (attention.mail_to_review) later.push({
     id: "review-mail", title: "메일 개별 검토", count: { value: attention.mail_to_review, unit: "통" },
@@ -172,7 +172,7 @@ export default function OverviewTasks({ tasks, asOf }: { tasks: ReturnType<typeo
   return (
     <section aria-labelledby="operations-desk" className="min-w-0 border border-line bg-white">
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-b border-line px-4 py-2 sm:px-5">
-        <h2 id="operations-desk" tabIndex={-1} className="section-title">지금 할 일</h2>
+        <h2 id="operations-desk" tabIndex={-1} className="section-title">전체 할 일</h2>
         {filter && <Link to={{ search: allViews.toString() }} className="btn-ghost !px-1 !text-info hover:underline">
           모든 할 일 보기<ChevronRight size={15} aria-hidden="true" />
         </Link>}

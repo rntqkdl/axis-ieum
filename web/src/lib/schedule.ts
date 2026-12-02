@@ -7,6 +7,18 @@ export type WeekScheduleItem =
   | { kind: "lead"; date: string; count: number }
   | (EventTimes & { kind: "event" | "followup" | "first_touch"; date: string; event_id: string; name: string });
 
+const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+export function todayInSeoul(): string {
+  const parts = SEOUL_DATE.formatToParts(new Date());
+  const year = parts.find(({ type }) => type === "year")?.value;
+  const month = parts.find(({ type }) => type === "month")?.value;
+  const day = parts.find(({ type }) => type === "day")?.value;
+  return `${year}-${month}-${day}`;
+}
+
 export function eventTimeRange(start?: string | null, end?: string | null): string | null {
   return start ? (end ? `${start}–${end}` : `${start} 시작`) : null;
 }

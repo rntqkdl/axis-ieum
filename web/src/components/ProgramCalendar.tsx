@@ -155,7 +155,7 @@ export default function ProgramCalendar({ events, asOf, dateParam, monthParam, i
           <span className="num hidden whitespace-nowrap text-xs text-ink-2 sm:inline">이달 일정 {monthItemCount}건</span>
           <button type="button" className="btn-secondary min-h-11 shrink-0 max-sm:px-2 max-sm:text-xs"
             onClick={() => onNavigate(asOf.slice(0, 7), asOf)}>
-            기준일로 이동
+            기준일 보기
           </button>
         </div>
       </header>
@@ -178,7 +178,7 @@ export default function ProgramCalendar({ events, asOf, dateParam, monthParam, i
                     {day && (
                       <button type="button" data-calendar-day={day} tabIndex={selected ? 0 : -1}
                         aria-current={day === today ? "date" : undefined}
-                        aria-label={`${DATE_LABEL.format(utcDate(day))} · ${dayCountLabel(dayEvents, dayTasks)}${day === asOf ? " · 데모 기준일" : ""}`}
+                        aria-label={`${DATE_LABEL.format(utcDate(day))} · ${dayCountLabel(dayEvents, dayTasks)}${day === asOf ? " · 기준일" : ""}`}
                         onClick={() => selectDay(day)} onKeyDown={(event) => handleGridKey(event, day)}
                         className={clsx("relative flex h-full min-h-20 w-full flex-col items-start gap-1 px-1.5 py-1.5 text-start hover:bg-canvas focus-visible:z-[1] focus-visible:outline-offset-[-2px] xl:min-h-[5.5rem] xl:px-2",
                           selected && "bg-brand-50 hover:bg-brand-50")}>
@@ -214,7 +214,7 @@ export default function ProgramCalendar({ events, asOf, dateParam, monthParam, i
             <h4 id="calendar-selected-day" className="num text-base font-semibold">
               <time dateTime={selectedDay}>{DATE_LABEL.format(utcDate(selectedDay))}</time>
             </h4>
-            <p role="status" className="num mt-1 text-xs text-ink-2">{dayCountLabel(selectedEvents, selectedTasks)}{selectedDay === asOf && " · 데모 기준일"}</p>
+            <p role="status" className="num mt-1 text-xs text-ink-2">{dayCountLabel(selectedEvents, selectedTasks)}</p>
           </header>
           <DaySchedule events={selectedEvents} tasks={selectedTasks} asOf={asOf} returnSearch={returnSearch} />
         </section>

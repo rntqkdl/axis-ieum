@@ -164,7 +164,6 @@ function CheckInStation({ eventId }: { eventId: string }) {
                 <span>{counts?.name || eventId}</span>
                 {eventTime && <span className="num">{eventTime}</span>}
               </p>}
-              <p className="mt-2 break-keep text-xs leading-5 text-ink-2">입장을 기록한 뒤 다음 참가자를 확인하세요.</p>
             </div>
             {counts && (
               <div className="w-full sm:w-44">
@@ -200,7 +199,6 @@ function CheckInStation({ eventId }: { eventId: string }) {
                   <span className="block aspect-square w-[38%] max-w-36 border-2 border-white/80" />
                 </div>
               </div>
-              {camera && result && <p role="status" className="mt-2 text-sm text-ink-2">다음 참가자를 선택하면 스캔을 계속합니다.</p>}
               {cameraError && <p role="alert" className="mt-2 text-sm font-medium text-bad">{cameraError}</p>}
             </div>}
 
@@ -284,11 +282,12 @@ function Attendee({ result, eventId, cameraActive, onReset }: { result: Result; 
         </div>
         <Button type="button" appearance={hasUnsavedNote ? "secondary" : "primary"} size="large"
           className="min-h-11" disabled={isPending} icon={<ArrowRight size={16} aria-hidden="true" />} iconPosition="after"
+          aria-describedby={cameraActive ? "checkin-resume-hint" : undefined}
           onClick={() => { if (hasUnsavedNote) setDiscardOpen(true); else onReset(); }}>
           다음 참가자
         </Button>
       </div>
-      {cameraActive && <p className="mt-2 text-xs text-ink-2 lg:hidden">다음 참가자로 이동하면 스캔이 재개됩니다.</p>}
+      {cameraActive && <p id="checkin-resume-hint" className="mt-2 text-xs text-ink-2">다음 참가자를 선택하면 QR 스캔을 재개합니다.</p>}
       <details className="mt-3 text-sm">
         <summary className="w-fit cursor-pointer py-3 font-medium text-ink-2 hover:text-info">참가 이력과 사전 질문</summary>
         <dl className="space-y-2 pb-2">
