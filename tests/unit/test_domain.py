@@ -284,7 +284,6 @@ def test_integration_checkin_note_flow(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from ieum.api import app as api
     monkeypatch.setattr(store, "default_path", lambda: tmp_path / "api.db")
-    api.refresh()
     c = TestClient(api.app)
     row = {"name": "신규 참가자", "email": "New@acme.example", "company": "(주)에이크미", "title": "인사팀장",
            "question": None, "consent_marketing": True}
@@ -296,7 +295,8 @@ def test_integration_checkin_note_flow(tmp_path, monkeypatch):
     code = r["tickets"][0]["code"]
     first = c.post("/api/checkin/E07?as_of=2026-10-22", json={"code": code}).json()
     assert first["first_check_in"] and not c.post("/api/checkin/E07?as_of=2026-10-22", json={"code": code.lower()}).json()["first_check_in"]
-    person = api.registry.people["new@acme.example"]
+    with store.connect() as conn:
+        person = build_registry(form=store.form_data(conn)).people["new@acme.example"]
     assert person.audience == "HR 담당자"                    # 직무가 없으면 직함에서 추정
     assert person.attendance_for("E07").attended and person.consent_sales is False
     assert c.get("/api/onsite").json()[0]["last_sync"]["received"] == 1

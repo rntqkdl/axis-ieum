@@ -64,8 +64,12 @@ def person_insight(person: Person, registry: Registry, as_of: date) -> dict:
     from ieum.core.content import question
     o = ontology()
     order = o["stage_order"]
-    industry, sector = industry_of(person.company)
-    role = buying_role(person.audience)
+    profile = person.profile_at(as_of)
+    company = profile.company if profile else ""
+    name = profile.name if profile else person.name
+    audience = profile.audience if profile else None
+    industry, sector = industry_of(company)
+    role = buying_role(audience)
 
     # 구매 단계: 질문 → indicates → 단계. 가장 앞선 단계를 그 사람의 단계로 봅니다.
     asked = _questions_by(person, registry, as_of)
@@ -74,7 +78,7 @@ def person_insight(person: Person, registry: Registry, as_of: date) -> dict:
         st = o["question_stages"].get(qid)
         if st:
             stages.append((when, st))
-            stage_paths.append([_node(person.name, "Contact"), _rel("asked"), _node(_short(text), "Question"),
+            stage_paths.append([_node(name, "Contact"), _rel("asked"), _node(_short(text), "Question"),
                                 _rel("indicates"), _node(st, "BuyingStage")])
     stage = max((s for _, s in stages), key=order.index, default=None)
     trend = None
@@ -88,62 +92,75 @@ def person_insight(person: Person, registry: Registry, as_of: date) -> dict:
             weights[prod] += w
             paths[prod].append(path_head + [_node(topic, "Topic"), _rel("addressedBy"), _node(prod, "Product")])
     for _, qid, text in asked:
-        add(question(qid)["topic"], 2, [_node(person.name, "Contact"), _rel("asked"), _node(_short(text), "Question"), _rel("about")])
-    for t in person.declared_interests:
-        add(t, 1.5, [_node(person.name, "Contact"), _rel("interestedIn")])
+        add(question(qid)["topic"], 2, [_node(name, "Contact"), _rel("asked"), _node(_short(text), "Question"), _rel("about")])
+    for t in person.declared_interests_at(as_of):
+        add(t, 1.5, [_node(name, "Contact"), _rel("interestedIn")])
     for s in person.surveys:
         if s.wanted_topic and s.responded_on and s.responded_on <= as_of:
-            add(s.wanted_topic, 1, [_node(person.name, "Contact"), _rel("interestedIn")])
+            add(s.wanted_topic, 1, [_node(name, "Contact"), _rel("interestedIn")])
     products = [{"product": p, "weight": w, "paths": paths[p][:3]} for p, w in weights.most_common()]
 
     top = f"{products[0]['product']} " if products else ""   # 맞는 제품이 없으면 제품 이름 없이 씁니다
     stage_text = o["next_actions"][stage or "없음"].format(product=top)
     # 명시적 요청(현장 요청 · 약속 · 연락 희망 · 영업 질문)이 있으면 그 요청에서 시작합니다.
     from ieum.core.scoring import model as scoring_model, score
-    trig = {v: k for k, v in scoring_model()["triggers"].items()}
-    requests = [trig[t] for t in score(person, registry, as_of).triggers if t in trig]
+    trigger_labels = scoring_model()["triggers"]
+    requests = score(person, registry, as_of).triggers
     parts = []
+    request_basis = []
     for key in ("onsite_request", "staff_follow_up", "contact_request", "sales_question"):
-        if key in requests:
+        if trigger_labels[key] in requests:
             sales_q = next((text for _, qid, text in asked if question(qid).get("needs_sales")), "")
             parts.append(o["request_actions"][key].format(question=sales_q))
+            request_basis.append(trigger_labels[key])
     if parts:
         action = " ".join(parts[:2]) + ("" if not stage else " " + o["stage_hints"][stage].format(product=top))
     else:
         action = stage_text
+    action_basis = " · ".join(request_basis[:2])
+    if not action_basis and stage:
+        source_question = next(text for _, qid, text in reversed(asked) if o["question_stages"].get(qid) == stage)
+        action_basis = f"사전 질문 ‘{_short(source_question, 72)}’ · {stage} 단계"
 
     cases = [registry.article(n) for n, sec in o["article_industries"].items()
              if sec == sector and registry.article(n)["published_on"] <= as_of]
+    role_event_id = (profile.role_event_id or profile.event_id) if profile else None
+    role_event = registry.event(role_event_id) if role_event_id else None
     return {
-        "buying_role": role, "role_desc": o["buying_roles"].get(person.audience or "", {}).get("desc"),
+        "buying_role": role, "role_desc": o["buying_roles"].get(audience or "", {}).get("desc"),
         "industry": industry, "sector": sector,
         "stage": stage, "stage_trend": trend, "stage_paths": stage_paths,
-        "products": products, "next_action": action,
+        "products": products, "next_action": action, "action_basis": action_basis or None,
         "case_articles": [{"no": int(a["article_no"]), "title": a["title"], "url": a["url"]} for a in cases],
-        "role_path": [_node(person.name, "Contact"), _rel("hasRole"), _node(role, "BuyingRole")] if role else None,
-        "industry_path": [_node(person.company, "Account"), _rel("inIndustry"), _node(f"{industry} · {sector}", "Industry")]
+        "role_path": [_node(name, "Contact"), _rel("hasRole"), _node(role, "BuyingRole")] if role else None,
+        "role_basis": {"audience": audience, "source": "registration" if profile.declared_role else "title",
+                       "event_id": role_event_id, "event_date": role_event["event_date"] if role_event else None,
+                       "event_name": role_event["event_name"] if role_event else None}
+                      if profile and role else None,
+        "industry_path": [_node(company, "Account"), _rel("inIndustry"), _node(f"{industry} · {sector}", "Industry")]
                          if industry else None,
     }
 
 
 def account_insight(company_key: str, registry: Registry, as_of: date) -> dict:
     o = ontology()
-    members = [p for p in registry.accounts.get(company_key, [])
-               if any(registry.event(a.event_id)["event_date"] <= as_of for a in p.attendances)]
+    members = [(p, p.profile_at(as_of)) for p in registry.accounts_at(as_of).get(company_key, [])
+               if any(a.attended_by(as_of) and registry.event(a.event_id)["event_date"] <= as_of for a in p.attendances)]
+    members = [(p, profile) for p, profile in members if profile is not None]
     by_role = defaultdict(list)
-    for p in members:
-        r = buying_role(p.audience)
+    for p, profile in members:
+        r = buying_role(profile.audience)
         if r:
-            by_role[r].append({"email": p.email, "name": p.name, "title": p.title})
+            by_role[r].append({"email": p.email, "name": profile.name, "title": profile.title})
     core = o["committee"]["core"]
     missing = [r for r in core if r not in by_role]
-    insights = [person_insight(p, registry, as_of) for p in members]
+    insights = [person_insight(p, registry, as_of) for p, _ in members]
     stage = max((i["stage"] for i in insights if i["stage"]), key=o["stage_order"].index, default=None)
     prods = Counter()
     for i in insights:
         for pr in i["products"]:
             prods[pr["product"]] += pr["weight"]
-    company = members[0].company if members else company_key
+    company = members[0][1].company if members else company_key
     industry, sector = industry_of(company)
     return {
         "account": company, "key": company_key, "industry": industry, "sector": sector,
@@ -166,7 +183,7 @@ def invite_recommendations(registry: Registry, as_of: date, event: dict, lead_em
     rules, order = o["invite"], o["stage_order"]
     roles_for_event = [r for r, types in o["role_event_types"].items() if event["type"] in types]
     items, pool = [], Counter()
-    for key, members in registry.accounts.items():
+    for key, members in registry.accounts_at(as_of).items():
         acc = account_insight(key, registry, as_of)
         if not acc["roles"] or acc["committee_complete"]:
             continue
@@ -187,12 +204,15 @@ def invite_recommendations(registry: Registry, as_of: date, event: dict, lead_em
                 continue
             p, ins, qualified = max(candidates, key=lambda c: (c[2], order.index(c[1]["stage"]) if c[1]["stage"] else -1, c[0].email))
             priority = qualified or ins["stage"] in rules["priority_stages"]
-            topic = ins["products"][0]["paths"][0][-3]["node"] if ins["products"] else (p.interests[0] if p.interests else None)
-            last = max((a for a in p.attendances if a.attended and registry.event(a.event_id)["event_date"] <= as_of),
+            interests = p.interests_at(registry, as_of)
+            topic = ins["products"][0]["paths"][0][-3]["node"] if ins["products"] else next(iter(interests), None)
+            profile = p.profile_at(as_of)
+            last = max((a for a in p.attendances if a.attended_by(as_of) and registry.event(a.event_id)["event_date"] <= as_of),
                        key=lambda a: registry.event(a.event_id)["event_date"])
             items.append({
                 "account": acc["account"], "key": key, "missing_role": role, "priority": "우선" if priority else "검토",
-                "contact": {"email": p.email, "name": p.name, "title": p.title, "buying_role": ins["buying_role"]},
+                "contact": {"email": p.email, "name": profile.name if profile else p.name,
+                            "title": profile.title if profile else p.title, "buying_role": ins["buying_role"]},
                 "stage": ins["stage"], "qualified": qualified, "topic": topic,
                 "last_event": registry.event(last.event_id)["event_name"],
                 "paths": [
@@ -215,10 +235,11 @@ def segments(registry: Registry, as_of: date, lead_emails: set[str]) -> dict:
     for p in registry.people.values():
         if not any(a.attended and registry.event(a.event_id)["event_date"] <= as_of for a in p.attendances):
             continue
-        s = industry_of(p.company)[1] or "미분류"
+        insight = person_insight(p, registry, as_of)
+        s = insight["sector"] or "미분류"
         sec[s]["contacts"] += 1
         sec[s]["leads"] += p.email in lead_emails
-        stage[person_insight(p, registry, as_of)["stage"] or "판단 근거 없음"] += 1
+        stage[insight["stage"] or "판단 근거 없음"] += 1
     order = ontology()["stage_order"] + ["판단 근거 없음"]
     return {
         "sectors": sorted(({"sector": k, **v} for k, v in sec.items()), key=lambda r: -r["contacts"]),
@@ -273,27 +294,31 @@ def graph(registry: Registry, as_of: date, scores: dict) -> dict:
             edge(node(f"topic:{p}", "Topic", p), "addressedBy", node(f"product:{prod}", "Product", prod))
 
     for p in registry.people.values():
-        past = [a for a in p.attendances if a.attended and registry.event(a.event_id)["event_date"] <= as_of]
-        if not past:
+        past = [a for a in p.attendances if a.attended_by(as_of) and registry.event(a.event_id)["event_date"] <= as_of]
+        profile = p.profile_at(as_of)
+        if not past or profile is None:
             continue
         ins = person_insight(p, registry, as_of)
         s = scores.get(p.email)
         lead = bool(s and s.qualified)
         sales_q = [text for _, qid, text in _questions_by(p, registry, as_of) if question(qid).get("needs_sales")]
-        cid = node(f"contact:{p.email}", "Contact", p.name, email=p.email, title=p.title, company=p.company,
-                   audience=p.audience, consent=p.consent, lead=lead, tier=s.tier if lead else None,
+        cid = node(f"contact:{p.email}", "Contact", profile.name, email=p.email, title=profile.title, company=profile.company,
+                   audience=profile.audience, consent=p.consent, lead=lead, tier=s.tier if lead else None,
                    tier_label=s.tier_label if lead else None, score=s.total if s else 0, stage=ins["stage"],
                    events=[registry.event(a.event_id)["event_name"] for a in past],
+                   event_refs=[{"id": a.event_id, "name": registry.event(a.event_id)["event_name"]} for a in past],
                    questions=[text for _, _, text in _questions_by(p, registry, as_of)],
-                   sales_question=bool(sales_q), next_action=ins["next_action"])
-        acc = node(f"account:{p.company_key}", "Account", p.company)
+                   sales_question=bool(sales_q), next_action=ins["next_action"], action_basis=ins["action_basis"],
+                   role_basis=ins["role_basis"],
+                   buying_role=ins["buying_role"])
+        acc = node(f"account:{profile.company_key}", "Account", profile.company)
         edge(cid, "worksFor", acc)
         if ins["buying_role"]:
             edge(cid, "hasRole", node(f"role:{ins['buying_role']}", "BuyingRole", ins["buying_role"]))
         if ins["stage"]:
             edge(cid, "inStage", node(f"stage:{ins['stage']}", "BuyingStage", ins["stage"]))
         topics = {path[-3]["node"] for pr in ins["products"] for path in pr["paths"]}
-        topics |= {t for t in p.declared_interests}
+        topics |= set(p.declared_interests_at(as_of))
         for t in sorted(topics):
             edge(cid, "interestedIn", node(f"topic:{t}", "Topic", t))
 
@@ -316,5 +341,5 @@ def graph(registry: Registry, as_of: date, scores: dict) -> dict:
                      + [{"name": "inStage", "from": "Contact", "to": "BuyingStage", "label": EDGE_LABEL["inStage"],
                          "derived": "asked ∘ indicates (가장 앞선 단계)"}],
         "edge_labels": EDGE_LABEL, "class_labels": CLASS_LABEL,
-        "stats": {"leads": len(leads)}, "reviewed": o["reviewed"],
+        "stats": {"leads": len(leads)}, "reviewed": o["reviewed"], "as_of": as_of, "version": o["version"],
     }

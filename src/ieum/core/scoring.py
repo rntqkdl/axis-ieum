@@ -48,11 +48,15 @@ class LeadScore:
 
 
 def _attended_by(person: Person, registry: Registry, as_of: date) -> list[str]:
-    return [e for e in person.attended_events if registry.event(e)["event_date"] <= as_of]
+    return [a.event_id for a in person.attendances
+            if a.attended_by(as_of) and registry.event(a.event_id)["event_date"] <= as_of]
 
 
 def account_peers(person: Person, registry: Registry, as_of: date) -> list[Person]:
-    return [p for p in registry.accounts.get(person.company_key, [])
+    profile = person.profile_at(as_of)
+    if profile is None:
+        return []
+    return [p for p in registry.accounts_at(as_of).get(profile.company_key, [])
             if p.email != person.email and _attended_by(p, registry, as_of)]
 
 
@@ -63,9 +67,11 @@ def score(person: Person, registry: Registry, as_of: date) -> LeadScore:
     attended = _attended_by(person, registry, as_of)
     eng = m["engagement"]
 
-    fit = m["fit"]["audience"].get(person.audience or "", 0)
+    profile = person.profile_at(as_of)
+    audience = profile.audience if profile else None
+    fit = m["fit"]["audience"].get(audience or "", 0)
     if fit:
-        label = "대표·임원 (의사결정자)" if person.audience == "경영진" else f"직무: {person.audience}"
+        label = "대표·임원 (의사결정자)" if audience == "경영진" else f"직무: {audience}"
         signals.append(Signal(label, fit, "fit"))
     if attended:
         signals.append(Signal(f"행사 참석 {len(attended)}회", eng["attended_once"], "engagement"))
@@ -88,22 +94,23 @@ def score(person: Person, registry: Registry, as_of: date) -> LeadScore:
     t = m["triggers"]
     onsite = (any(c.contacted_on and c.contacted_on <= as_of and any(w in c.memo for w in _ONSITE_REQUEST)
                   for c in person.contacts))
-    staff = any((n.follow_up or n.request) and n.created_on <= as_of for n in person.staff_notes)
+    actionable_notes = [n for n in person.staff_notes if n.actionable_by(as_of)]
     contact = any(s.wants_contact for s in surveys)
-    sales_q = any(a.question_id and question(a.question_id).get("needs_sales") for a in asked)
-    triggers = ([t["onsite_request"]] if onsite else []) + ([t["staff_follow_up"]] if staff else []) \
+    sales_q = any(a.unmatched_sales_by(as_of) or (a.question_id and question(a.question_id).get("needs_sales"))
+                  for a in asked)
+    triggers = ([t["onsite_request"]] if onsite else []) + ([t["staff_follow_up"]] if actionable_notes else []) \
         + ([t["contact_request"]] if contact else []) + ([t["sales_question"]] if sales_q else [])
     for trig in triggers:
         signals.append(Signal(trig, 0, "trigger"))
     from ieum.core.records import REQUEST_LABELS
-    for n in person.staff_notes:
-        if n.request and n.created_on <= as_of:
+    for n in actionable_notes:
+        if n.request:
             quote = f" (메모: \"{n.evidence}\")" if n.evidence else ""
             signals.append(Signal(f"현장 메모에서 {REQUEST_LABELS.get(n.request, n.request)} 확인{quote}", 0, "trigger"))
 
     # 고객 우선순위: 가장 강한 신호 하나로 P1~P5를 정합니다.
-    tier = (1 if onsite or staff else 2 if contact else 3 if positive else 4 if asked
-            else 5 if len(attended) >= 2 or person.audience == "경영진" else None)
+    tier = (1 if onsite or actionable_notes else 2 if contact else 3 if positive else 4 if asked
+            else 5 if len(attended) >= 2 or audience == "경영진" else None)
 
     fit_total = sum(s.points for s in signals if s.kind == "fit")
     eng_total = sum(s.points for s in signals if s.kind == "engagement")

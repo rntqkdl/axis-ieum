@@ -6,13 +6,20 @@ const REQUEST_LABELS = {
 
 export type DetectedRequestKind = keyof typeof REQUEST_LABELS;
 
-export function DetectedRequest({ kind, evidence }: { kind?: DetectedRequestKind | null; evidence?: string | null }) {
-  const label = kind ? REQUEST_LABELS[kind] : undefined;
+export function DetectedRequest({ kind, evidence, promised, source }: {
+  kind?: DetectedRequestKind | null; evidence?: string | null; promised?: boolean; source?: string;
+}) {
+  const label = kind ? REQUEST_LABELS[kind] : promised ? "연락 약속" : undefined;
   if (!label) return null;
   return (
-    <div className="mt-2 border-l-2 border-line-strong pl-3 text-xs leading-5 text-ink-2">
-      <p>메모에서 감지한 요청 <span className="ml-1 font-medium text-ink">{label}</span></p>
-      {evidence && <p className="mt-0.5 break-words">“{evidence}”</p>}
-    </div>
+    <dl className="mt-2 grid gap-1 border-s-2 border-brand/55 bg-canvas/55 px-3 py-2 text-xs leading-5 text-ink-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <dt>{source ?? "메모에서 감지한 요청"}</dt>
+        <dd className="font-semibold text-ink">{label}{kind && promised && " · 연락 약속"}</dd>
+      </div>
+      {evidence && <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+        <dt>근거 문구</dt><dd className="min-w-0 break-words">“{evidence}”</dd>
+      </div>}
+    </dl>
   );
 }

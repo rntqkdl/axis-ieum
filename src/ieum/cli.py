@@ -1,7 +1,9 @@
 """명령줄 실행: python -m ieum <명령>  (또는 make demo / make reports)
 
   records                 통합 참가자 기록을 reports/에 엑셀로 냅니다
-  close-event E05         행사 종료 처리: 감사 메일 초안을 승인 대기함에 넣습니다
+  close-event E05         최신 명단으로 행사 종료, 감사 메일 초안 생성, 리드 재평가
+  reevaluate-leads        저장된 최신 신청·출석·설문·메모로 리드 재평가
+  run-due-work            로컬에서 후속 글 준비와 리드 기한을 점검
   demo [--reset] [--review-answers]
                           6개 행사 전체 흐름을 돌립니다 (일괄 승인 대상만 자동 승인)
   newsletter 2026-09      그 달의 주제별 뉴스레터를 reports/newsletter/에 냅니다
@@ -11,13 +13,14 @@
 
 import argparse
 import calendar
+import json
 import shutil
 from datetime import date
 
 import pandas as pd
 
 from ieum.core import drafts as drafting
-from ieum.core import metrics, newsletter, pipeline
+from ieum.core import metrics, newsletter, operations, pipeline
 from ieum.storage import store
 from ieum.settings import OUTBOX_DIR, REPORTS_DIR, question_map
 from ieum.core.records import build_registry, to_frame
@@ -36,9 +39,28 @@ def cmd_records(registry, _args):
           f"식별 불가 설문 {len(registry.unidentified_survey)}건")
 
 
-def cmd_close_event(registry, args):
+def cmd_close_event(args):
     with store.connect() as conn:
-        print(pipeline.close_event(conn, registry, args.event_id))
+        print(pipeline.finalize_event(conn, args.event_id, args.as_of or date.today(), actor="명령줄 운영자"))
+
+
+def cmd_reevaluate_leads(args):
+    day = args.as_of or date.today()
+    with store.connect() as conn, store.atomic(conn):
+        registry = build_registry(form=store.form_data(conn))
+        changed = pipeline.sweep_leads(conn, registry, pipeline.ScoreCache(registry), day)
+        store.audit(conn, "명령줄 운영자", "lead.reevaluate", day.isoformat(), {"changed": changed})
+    print(f"{day.isoformat()} 리드 재평가 · 신규 또는 갱신 {changed}건")
+
+
+def cmd_run_due_work(args):
+    if not operations.local_enabled():
+        raise SystemExit("로컬 SQLite에서 IEUM_LOCAL_JOBS=1로 실행해 주세요.")
+    with store.connect() as conn:
+        result = operations.run_due_work(conn, args.as_of or operations.local_today())
+    print(json.dumps(result, ensure_ascii=False))
+    if result["failures"]:
+        raise SystemExit(1)
 
 
 def cmd_demo(registry, args):
@@ -145,7 +167,14 @@ def main():
     sub.add_parser("records").set_defaults(func=cmd_records)
     p = sub.add_parser("close-event")
     p.add_argument("event_id")
-    p.set_defaults(func=cmd_close_event)
+    p.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD", help="기준일 (기본값 오늘)")
+    p.set_defaults(live_command=cmd_close_event)
+    p = sub.add_parser("reevaluate-leads", help="저장된 최신 데이터로 리드를 재평가")
+    p.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD", help="기준일 (기본값 오늘)")
+    p.set_defaults(live_command=cmd_reevaluate_leads)
+    p = sub.add_parser("run-due-work", help="로컬의 D+14 후속 글 준비와 리드 기한을 점검")
+    p.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD", help="기준일 (기본값 서울 시간 오늘)")
+    p.set_defaults(live_command=cmd_run_due_work)
     p = sub.add_parser("demo")
     p.add_argument("--reset", action="store_true", help="상태 DB를 지우고 처음부터")
     p.add_argument("--review-answers", action="store_true", help="답변 라이브러리 19종을 검수 완료로 표시")
@@ -175,7 +204,16 @@ def main():
         return
     from ieum.connectors.customer_files import CustomerDataMissing
     try:
+        if hasattr(args, "live_command"):
+            args.live_command(args)
+            return
         registry = build_registry()
+    except pipeline.EventCloseTooEarly as e:
+        raise SystemExit(str(e)) from e
+    except KeyError as e:
+        if args.command != "close-event" or e.args != (args.event_id,):
+            raise
+        raise SystemExit("행사를 찾을 수 없습니다.") from e
     except CustomerDataMissing as e:
         raise SystemExit(str(e))
     args.func(registry, args)

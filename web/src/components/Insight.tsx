@@ -21,7 +21,7 @@ export function PathView({ path }: { path: PathStep[] }) {
     <div className="flex flex-wrap items-center gap-1 text-2xs">
       {path.map((s, i) => s.rel
         ? <span key={i} className="inline-flex items-center gap-0.5 text-ink-4"><ArrowRight size={10} />{s.label}<ArrowRight size={10} /></span>
-        : <span key={i} className={clsx("px-1.5 h-5 leading-[18px] rounded border max-w-[220px] truncate", TYPE_STYLE[s.type ?? ""] ?? "bg-white border-line")} title={s.node}>{s.node}</span>)}
+        : <span key={i} className={clsx("h-5 max-w-[220px] truncate border px-1.5 leading-[18px]", TYPE_STYLE[s.type ?? ""] ?? "bg-white border-line")} title={s.node}>{s.node}</span>)}
     </div>
   );
 }
@@ -36,24 +36,26 @@ export function CommitteeChips({ account }: { account: AccountInsight }) {
         if (!people && !core) return null;
         return people
           ? <span key={r} title={people.map((p) => p.name).join(", ")}><Badge>{r} {people.length}</Badge></span>
-          : <span key={r} className="inline-flex items-center h-5 px-1.5 rounded-md text-2xs font-medium border border-dashed border-line-strong text-ink-3">{r} 없음</span>;
+          : <span key={r} className="inline-flex h-5 items-center border border-dashed border-line-strong px-1.5 text-2xs font-medium text-ink-3">{r} 없음</span>;
       })}
     </div>
   );
 }
 
-export function InsightPanel({ insight, account, compact }: { insight: Insight; account?: AccountInsight; compact?: boolean }) {
+export function InsightPanel({ insight, account, compact, showAction = true }: {
+  insight: Insight; account?: AccountInsight; compact?: boolean; showAction?: boolean;
+}) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-1.5 text-xs font-semibold"><Network size={14} className="text-brand" />온톨로지 추론
         <span className="text-2xs font-normal text-ink-3 ml-1">근거 경로와 함께 · 리드 점수에는 반영하지 않음</span></div>
 
-      <div className="grid grid-cols-3 gap-3 text-xs">
+      <dl className="grid grid-cols-1 divide-y divide-line border-y border-line text-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <Fact k="구매 역할" v={insight.buying_role ?? "-"} sub={insight.role_desc ?? undefined} />
         <Fact k="업종" v={insight.industry ? `${insight.industry}` : "-"} sub={insight.sector ?? undefined} />
         <Fact k="구매 단계" v={insight.stage ?? "판단 근거 없음"} sub={insight.stage_trend ? `상승 ${insight.stage_trend}` : undefined}
           tone={insight.stage ? STAGE_TONE[insight.stage] : undefined} />
-      </div>
+      </dl>
 
       {insight.stage_paths.length > 0 && (
         <div className="space-y-1.5">
@@ -74,11 +76,13 @@ export function InsightPanel({ insight, account, compact }: { insight: Insight; 
         </div>
       )}
 
-      <div className="rounded-lg bg-canvas px-3.5 py-3">
-        <div className="text-2xs text-ink-3 mb-1">접근 방식</div>
-        <div className="text-sm leading-6">{insight.next_action}</div>
+      {(showAction || insight.case_articles.length > 0) && <div className="border-s-2 border-brand-100 ps-3">
+        {showAction && <>
+          <div className="text-2xs text-ink-3 mb-1">접근 방식</div>
+          <div className="text-sm leading-6">{insight.next_action}</div>
+        </>}
         {insight.case_articles.length > 0 && <div className="text-2xs text-ink-3 mt-2">같은 업종 사례 글: {insight.case_articles.map((a) => `「${a.title}」`).join(", ")}</div>}
-      </div>
+      </div>}
 
       {account && (
         <div>
@@ -94,10 +98,12 @@ export function InsightPanel({ insight, account, compact }: { insight: Insight; 
 
 function Fact({ k, v, sub, tone }: { k: string; v: string; sub?: string; tone?: Tone }) {
   return (
-    <div className="rounded-lg border border-line px-3 py-2.5">
-      <div className="text-2xs text-ink-3">{k}</div>
-      <div className="mt-0.5">{tone ? <Badge tone={tone}>{v}</Badge> : <span className="text-sm font-semibold">{v}</span>}</div>
-      {sub && <div className="text-2xs text-ink-3 mt-1 leading-4">{sub}</div>}
+    <div className="min-w-0 py-2.5 sm:px-3 sm:first:ps-0">
+      <dt className="text-2xs text-ink-3">{k}</dt>
+      <dd className="mt-0.5 break-words">
+        {tone ? <Badge tone={tone}>{v}</Badge> : <span className="text-sm font-semibold">{v}</span>}
+        {sub && <span className="mt-1 block text-2xs leading-4 text-ink-3">{sub}</span>}
+      </dd>
     </div>
   );
 }

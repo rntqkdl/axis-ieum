@@ -1,295 +1,360 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Divider, Tab, TabList, tokens } from "@fluentui/react-components";
-import { AlertCircle, CheckCircle2, ChevronRight, Clock3, FileCheck2, Inbox, type LucideIcon } from "lucide-react";
-import { useApi, type EventRow, type Overview as OverviewData } from "../lib/api";
-import { Funnel, StackBar } from "../components/charts";
-import { Badge, Card, ErrorNote, LEVEL, Loading, Metric, MetricGroup, PageHeader, TargetMetric, fmtDate, pct, type Tone, TableScroll } from "../components/ui";
+import { useLayoutEffect, useRef } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Button } from "@fluentui/react-components";
+import { CalendarDays, ChevronDown, ChevronRight } from "lucide-react";
+import clsx from "clsx";
+import { useAction, useApi, useAsOf, type AutomationRun, type EventRow, type OperationsActivity, type Overview as OverviewData, type WeekScheduleItem } from "../lib/api";
+import { eventTimeRange, formatKoreanDate as overviewDate, scheduleItemLabel, scheduleItemPath } from "../lib/schedule";
+import { ErrorNote, Loading, useToast, type Tone } from "../components/ui";
+import OverviewTasks, { buildOverviewTasks } from "../components/OverviewTasks";
+import { OverviewFocus } from "../components/OverviewFocus";
+import { OverviewChecks } from "../components/OverviewChecks";
+import { OverviewSignals } from "../components/OverviewSignals";
 
 export const STAGE: Record<EventRow["stage"], { label: string; tone: Tone }> = {
   not_started: { label: "종료 처리 전", tone: "neutral" },
-  review: { label: "검토 중", tone: "warn" },
+  review: { label: "메일 처리 중", tone: "warn" },
   nurture: { label: "후속 진행", tone: "info" },
-  complete: { label: "완료", tone: "good" },
+  complete: { label: "메일 처리 완료", tone: "good" },
 };
 
-const ATTENTION_TONES: Partial<Record<Tone, string>> = {
-  bad: "text-bad",
-  warn: "text-warn",
-};
-
-interface AttentionItem {
-  id: string;
-  Icon: LucideIcon;
-  tone: Tone;
-  title: string;
-  detail?: string;
-  quantity?: string;
-  to: string;
-}
-
-type DeskView = "all" | "urgent" | "routine";
+const TWO_DAYS_MS = 2 * 86_400_000;
+type OverviewPanel = "tasks" | "automation" | "activity";
 
 export default function Overview() {
-  const [deskView, setDeskView] = useState<DeskView>("all");
   const { data, error, isLoading } = useApi<OverviewData>("/api/overview");
+  const { setAsOf } = useAsOf();
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusToday = useRef(false);
+  const isToday = Boolean(data?.today && data.as_of === data.today);
+
+  useLayoutEffect(() => {
+    if (!isToday || !focusToday.current) return;
+    focusToday.current = false;
+    heading.current?.focus();
+  }, [isToday]);
+
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorNote error={error} />;
-  const { kpis, attention, health } = data;
-  const { north_star: ns, relevance: rel, speed } = kpis;
-  const nsPct = pct(ns.value, ns.base);
-  const relPct = pct(rel.explicit, rel.total);
-  const speedPct = pct(speed.on_target, speed.events);
-  const hasAttendees = (data.lifecycle[0]?.count ?? 0) > 0;
 
-  const findings = attention.review.map<AttentionItem>((reason) => ({
-    id: `finding-${reason.code}`, Icon: Inbox, tone: LEVEL[reason.level].tone,
-    title: reason.label, quantity: `${reason.count}건`,
-    to: `/review?${new URLSearchParams({ finding: reason.code })}`,
-  }));
-  const urgent: (AttentionItem | false)[] = [
-    ...findings.filter((item) => item.tone === "bad"),
-    attention.leads_overdue > 0 && {
-      id: "leads-overdue", Icon: Clock3, tone: "bad", title: "연락 기한이 지난 리드",
-      quantity: `${attention.leads_overdue}건`, to: "/leads?view=overdue",
-    },
-    ...attention.events_not_closed.map((eventId): AttentionItem => ({
-      id: `event-${eventId}`, Icon: AlertCircle, tone: "bad", title: data.events.find((event) => event.event_id === eventId)?.name ?? eventId,
-      detail: "행사 종료 처리", to: `/programs/${eventId}`,
-    })),
-  ];
-  const followUp: (AttentionItem | false)[] = [
-    attention.leads_due_soon > 0 && {
-      id: "leads-due-soon", Icon: Clock3, tone: "warn", title: "2일 안에 마감되는 리드",
-      quantity: `${attention.leads_due_soon}건`, to: "/leads?view=due-soon",
-    },
-    ...findings.filter((item) => item.tone !== "bad"),
-    attention.answers_unreviewed > 0 && {
-      id: "answers-unreviewed", Icon: FileCheck2, tone: "warn", title: "답변 라이브러리 검수",
-      quantity: `${attention.answers_unreviewed}종`, to: "/content",
-    },
-    attention.auto_ready > 0 && {
-      id: "auto-ready", Icon: CheckCircle2, tone: "neutral", title: "자동 승인 대기",
-      quantity: `${attention.auto_ready}통`, detail: "정책 기준을 충족한 초안", to: "/review?level=auto",
-    },
-  ];
-  const attentionGroups = [
-    { id: "urgent", label: "우선 처리", items: urgent.filter((item) => item !== false) },
-    { id: "routine", label: "일반 작업", items: followUp.filter((item) => item !== false) },
-  ].filter((group) => group.items.length > 0 && (deskView === "all" || group.id === deskView));
+  const { attention, events, next_event: nextEvent, as_of: asOf } = data;
+  const eventNames = new Map(events.map(({ event_id, name }) => [event_id, name]));
+  if (nextEvent) eventNames.set(nextEvent.event_id, nextEvent.name);
+  const tasks = buildOverviewTasks(attention, asOf, eventNames);
+  const firstTask = tasks.first[0];
+  const onsiteToday = firstTask?.id === "arrivals" && firstTask.targets.length === 1
+    ? attention.today_events.find((event) => event.onsite_enabled) : undefined;
+  const arrival = onsiteToday && events.find((event) => event.event_id === onsiteToday.event_id);
+  const nextWork = data.week_schedule?.find((item) => item.kind === "followup"
+    || (item.kind === "first_touch" && item.date > asOf)
+    || (item.kind === "lead" && (!tasks.first.slice(0, 2).some((task) => task.id === "upcoming-contacts")
+      || Date.parse(item.date) - Date.parse(asOf) > TWO_DAYS_MS)));
+  const selectedPanel = params.get("panel");
+  const taskAnchor = hash === "#operations-desk" || hash.startsWith("#overview-task-");
+  const showTasks = selectedPanel === "tasks" || (!selectedPanel && (taskAnchor || params.has("task") || params.has("work")));
+  const showAutomation = selectedPanel === "automation" || ((!selectedPanel || selectedPanel === "activity") && hash === "#local-operations-heading");
+  const showActivity = !showAutomation && (selectedPanel === "activity" || (!selectedPanel && hash === "#recent-activity"));
+  const hasActivity = Boolean(data.recent_activity?.length);
+  const failures = data.local_jobs ? (data.automation?.failures.length ?? 0) : 0;
+
+  function togglePanel(panel: OverviewPanel, expanded: boolean) {
+    const next = new URLSearchParams(params);
+    next.delete("task");
+    next.delete("work");
+    if (expanded) next.delete("panel");
+    else next.set("panel", panel);
+    const anchor = panel === "automation"
+      ? expanded ? "#overview-automation-toggle" : "#overview-automation-heading"
+      : "";
+    navigate({ search: next.toString(), hash: anchor }, { replace: true });
+  }
 
   return (
     <>
-      <PageHeader title="개요" />
-
-      <div className="mb-8 grid items-start gap-5 min-[740px]:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)] lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)] lg:gap-6">
-        <section aria-labelledby="operations-desk" className="card min-w-0 overflow-hidden">
-          <div className="px-4 pt-5 sm:px-6 sm:pt-6">
-            <h2 id="operations-desk" className="text-lg font-semibold tracking-tight">지금 할 일</h2>
-            <TabList aria-label="업무 우선순위" className="mt-3 flex-wrap" selectedValue={deskView}
-              onTabSelect={(_, selection) => setDeskView(selection.value as DeskView)}>
-              <Tab id="desk-tab-all" aria-controls="desk-work" value="all" className="!min-h-11">전체</Tab>
-              <Tab id="desk-tab-urgent" aria-controls="desk-work" value="urgent" className="!min-h-11">우선 처리</Tab>
-              <Tab id="desk-tab-routine" aria-controls="desk-work" value="routine" className="!min-h-11">일반 작업</Tab>
-            </TabList>
-          </div>
-          <Divider />
-          <div id="desk-work" role="tabpanel" aria-labelledby={`desk-tab-${deskView}`} tabIndex={0}
-            className="min-w-0 focus-visible:outline-offset-[-2px]">
-            {attentionGroups.length === 0 ? <p className="px-5 py-5 text-sm text-ink-2">{deskView === "all" ? "지금 처리할 일이 없습니다." : "이 우선순위에서 처리할 일이 없습니다."}</p> : (
-              <div className="divide-y divide-line">
-                {attentionGroups.map(({ id, label, items }) => (
-                  <section key={id} className="py-2">
-                    {deskView === "all" && <h3 className="px-4 py-1 text-xs font-medium text-ink-3 sm:px-6">{label}</h3>}
-                    <ul className="divide-y divide-line/60">
-                      {items.map(({ id, Icon, tone, title, detail, quantity, to }) => (
-                        <li key={id}>
-                          <Link to={to} className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-offset-[-2px] sm:px-6">
-                            <Icon size={18} aria-hidden="true" className={`shrink-0 ${ATTENTION_TONES[tone] ?? "text-ink-3"}`} />
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-base font-medium [overflow-wrap:anywhere] [word-break:keep-all]">{title}</span>
-                              {detail && <span className="block text-xs text-ink-3">{detail}</span>}
-                            </span>
-                            {quantity && <span className={`num shrink-0 whitespace-nowrap text-sm font-semibold ${ATTENTION_TONES[tone] ?? "text-ink"}`}>{quantity}</span>}
-                            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-3 group-hover:text-brand group-focus-visible:text-brand" />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <aside aria-labelledby="operations-brief" className="card min-w-0 overflow-hidden">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pt-5 sm:px-6 sm:pt-6">
-            <h2 id="operations-brief" className="section-title">운영 요약</h2>
-            <span className="text-xs text-ink-3">2026년 3분기 누적</span>
-          </div>
-          <TargetMetric contained={false} emphasis hasData={ns.base > 0} label="48시간 내 맞춤 연락률" value={ns.base ? `${nsPct}%` : "—"}
-            progress={nsPct} target={ns.target_pct} targetLabel={`${ns.target_pct}%`}
-            definition="행사 후 48시간 안에 본인이 남긴 신호에 맞춘 연락을 받은 참석 건의 비율"
-            detail={ns.base ? <span className="num">참석 {ns.base}건 중 {ns.value}건</span> : "집계할 참석 기록이 없습니다"}
-            gapText={nsPct >= ns.target_pct ? "목표 달성" : `목표까지 ${ns.target_pct - nsPct}%p`} />
-          <Divider />
-          <div className="grid grid-cols-2 divide-x divide-line">
-            <Metric contained={false} label="전달된 글" value={kpis.reach.articles_delivered} unit="건"
-              hint={<span className="num">{kpis.reach.contacts_reached}명에게 도달</span>} />
-            <Metric contained={false} label="영업 전달 리드" value={kpis.leads.total} unit="명"
-              hint={<span className="num">미연락 {kpis.leads.open} · 기한 지남 {kpis.leads.overdue}</span>} />
-          </div>
-        </aside>
+      <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:mb-6">
+        <h1 ref={heading} tabIndex={-1} className="page-title">개요</h1>
+        {data.today && !isToday && <Button appearance="outline" icon={<CalendarDays size={16} aria-hidden="true" />}
+          className="!min-h-11 !px-3 !text-info" onClick={() => {
+            if (!data.today) return;
+            focusToday.current = true;
+            setAsOf(data.today);
+          }}>오늘 보기</Button>}
       </div>
+      <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,35%)] sm:gap-5 xl:gap-6">
+        <div className="grid min-w-0 gap-2 sm:gap-3">
+          <OverviewFocus task={firstTask} asOf={asOf} isToday={isToday}
+            attendance={arrival ? { entered: arrival.attended, registered: arrival.applied } : undefined} />
+          <OverviewSignals remaining={tasks.first.slice(1)} questions={attention.questions_to_review} failures={failures} />
+        </div>
+        <div className="min-w-0 self-stretch"><OverviewChecks attention={attention} /></div>
 
-      <Card title="행사별 진행" pad={false}
-        className="mb-8 min-w-0 overflow-hidden">
-        {data.events.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-2">기준일까지 열린 행사가 없습니다.</p> : <>
-          <ul className="divide-y divide-line border-t border-line lg:hidden">
-            {data.events.map((event) => <EventProgressRow key={event.event_id} event={event} />)}
-          </ul>
-          <TableScroll label="행사별 진행 표" className="hidden lg:block">
-            <table className="w-full">
-              <thead><tr>
-                <th scope="col" className="th">행사</th><th scope="col" className="th">상태</th><th scope="col" className="th text-right">첫 연락 일정</th>
-                <th scope="col" className="th text-right">맞춤 비율</th><th scope="col" className="th text-right">글 전달</th>
-                <th scope="col" className="th text-right">리드</th><th scope="col" className="th text-right">검토 대기</th>
-                <th scope="col" className="th w-8"><span className="sr-only">행사 상세</span></th>
-              </tr></thead>
-              <tbody>
-                {data.events.map((e) => (
-                  <tr key={e.event_id} className="group relative transition-colors hover:bg-canvas focus-within:bg-brand-50">
-                    <td className="td">
-                      <Link to={`/programs/${e.event_id}`} className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:text-info group-hover:underline focus-visible:text-info">
-                        {e.name}
-                      </Link>
-                      <div className="text-2xs text-ink-3 num">{e.event_id} · {fmtDate(e.date)} · 참석 {e.attended}</div>
-                    </td>
-                    <td className="td"><Badge tone={STAGE[e.stage].tone} dot>{STAGE[e.stage].label}</Badge></td>
-                    <td className="td text-right num">
-                      {e.first_touch_days === null ? <span className="text-ink-4">-</span> : (
-                        <span className={e.first_touch_on_target ? "font-semibold" : "font-semibold text-warn"}>D+{e.first_touch_days}</span>
-                      )}
-                    </td>
-                    <td className="td text-right num">{e.thanks_sent ? `${pct(e.explicit, e.thanks_sent)}%` : <span className="text-ink-3">—</span>}</td>
-                    <td className="td text-right num">{e.articles}</td>
-                    <td className="td text-right num">{e.leads}</td>
-                    <td className="td text-right num">{e.pending ? <span className="font-semibold text-warn">{e.pending}</span> : <span className="text-ink-4">0</span>}</td>
-                    <td className="td text-ink-3 group-hover:text-brand"><ChevronRight size={16} aria-hidden="true" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </>}
-      </Card>
-
-      <div className="mb-8">
-        <MetricGroup title="목표 대비" cols={2}>
-          <TargetMetric contained={false} hasData={speed.events > 0} label="첫 연락 일정 준수"
-            value={speed.events ? `${speed.on_target}/${speed.events}` : "—"} progress={speedPct} target={100}
-            targetLabel={`D+${speed.target_days} 이내`}
-            definition="첫 연락 일정이 있는 행사 중 목표 기한 안에 연락을 잡은 행사의 수"
-            detail={speed.median_days === null ? "집계할 행사 기록이 없습니다" : <span className="num">중앙값 D+{speed.median_days}</span>}
-            gapText={speedPct >= 100 ? "모든 일정 목표 기한 내" : `${speed.events - speed.on_target}개 행사 일정이 목표 기한을 넘겼습니다`} />
-          <TargetMetric contained={false} hasData={rel.total > 0} label="맞춤 메일 비율" value={rel.total ? `${relPct}%` : "—"}
-            progress={relPct} target={rel.target_pct} targetLabel={`${rel.target_pct}%`}
-            definition="발송한 메일 중 본인 신호에 맞춘 메일의 비율"
-            detail={rel.total ? <span className="num">발송 {rel.total}통 중 {rel.explicit}통</span> : "아직 발송 기록이 없습니다"}
-            gapText={relPct >= rel.target_pct ? "목표 달성" : `목표까지 ${rel.target_pct - relPct}%p`} />
-        </MetricGroup>
+        <div className="min-w-0 sm:col-span-2">
+          <UpcomingSchedule asOf={asOf} nextEvent={nextEvent} nextWork={nextWork} />
+        </div>
       </div>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Card title="생애주기" description="리드 점수 기준 · 참석자 대비 비율">
-          {hasAttendees ? (
-            <div className="[&>div>div]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_2.75rem] [&>div>div>div:first-child]:whitespace-normal">
-              <Funnel stages={data.lifecycle} />
-            </div>
-          ) : (
-            <>
-              <p className="mb-3 text-xs text-ink-2">집계된 참석자가 없어 비율을 계산할 수 없습니다.</p>
-              <dl className="space-y-2 text-xs">
-                {data.lifecycle.map((stage) => (
-                  <div key={stage.key} className="flex justify-between gap-3">
-                    <dt className="text-ink-2">{stage.label}</dt>
-                    <dd className="num font-semibold">{stage.count}명</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          )}
-        </Card>
-        <Card title="연락의 적합성" description="발송 메일의 맞춤 근거">
-          {rel.total ? (
-            <>
-              <StackBar parts={[
-                { label: "본인 신호", value: rel.explicit, color: tokens.colorBrandForeground1 },
-                { label: "직함 추정", value: rel.inferred, color: tokens.colorPaletteDarkOrangeForeground1 },
-                { label: "일반 안내", value: rel.generic, color: tokens.colorNeutralForeground3 },
-              ]} />
-              <p className="mt-4 text-xs leading-5 text-ink-2">
-                본인 신호에는 사전 질문, 재참석, 설문 관심 주제와 행사 후기 글이 포함됩니다. 일반 안내는 감사와 자료만 담고,
-                직함을 바탕으로 추천한 메일은 검토 후 발송합니다.
-              </p>
-            </>
-          ) : <p className="text-sm text-ink-2">아직 발송 기록이 없습니다.</p>}
-        </Card>
-        <Card title="데이터 상태" className="md:col-span-2 xl:col-span-1">
-          <dl className="space-y-2.5 text-sm">
-            {[
-              ["연락처", `${health.contacts}명`, `신청 ${health.registrations}건 · 중복 ${health.duplicates_merged}건 통합`],
-              ["회사명 표기 통합", `${health.company_variants_merged}건`, `${health.companies}개 회사`],
-              ["설문 식별률", health.survey_total ? `${pct(health.survey_identified, health.survey_total)}%` : "—",
-                `${health.survey_total ? `${health.survey_identified}/${health.survey_total}` : "응답 없음"} · 목표 ${health.survey_target_pct}%`],
-              ["식별 불가 연락 요청", `${health.unidentified_contact_requests}건`, "개인별 설문 링크로 해소"],
-              ["사전 질문 유형", `${health.question_types}종`, `${health.questions_total}건`],
-            ].map(([k, v, s]) => (
-              <div key={k} className="flex items-baseline justify-between gap-3">
-                <dt className="text-ink-2">{k}</dt>
-                <dd className="text-right"><span className="num font-semibold">{v}</span><span className="block text-2xs text-ink-3">{s}</span></dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line sm:mt-4 sm:gap-x-6">
+        <button type="button" aria-expanded={showTasks} aria-controls="overview-tasks-panel"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline"
+          onClick={() => togglePanel("tasks", showTasks)}>
+          전체 할 일 <ChevronDown size={15} aria-hidden="true" className={showTasks ? "rotate-180" : undefined} />
+        </button>
+        <button id="overview-automation-toggle" type="button" aria-expanded={showAutomation} aria-controls="overview-automation-panel"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline"
+          onClick={() => togglePanel("automation", showAutomation)}>
+          AI·자동화 <ChevronDown size={15} aria-hidden="true" className={showAutomation ? "rotate-180" : undefined} />
+        </button>
+        {hasActivity && <button type="button" aria-expanded={showActivity} aria-controls="overview-activity-panel"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline"
+          onClick={() => togglePanel("activity", showActivity)}>
+          운영 기록
+          <ChevronDown size={15} aria-hidden="true" className={showActivity ? "rotate-180" : undefined} />
+        </button>}
+        <Link to="/analytics" className="hidden min-h-11 items-center gap-1.5 text-sm font-medium text-info underline-offset-4 hover:underline sm:inline-flex">
+          성과 분석 <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      <div id="overview-tasks-panel" hidden={!showTasks} className="mt-2">
+        {showTasks && <OverviewTasks tasks={tasks} asOf={asOf} />}
+      </div>
+      <div id="overview-automation-panel" hidden={!showAutomation} className="mt-2">
+        {showAutomation && <AutomationOverview mode={data.triage_mode} localJobs={data.local_jobs} run={data.automation}
+          onClose={() => togglePanel("automation", true)} />}
+      </div>
+      <div id="overview-activity-panel" hidden={!showActivity} className="mt-2 border border-line bg-white">
+        {showActivity && <OperationsHistory activity={data.recent_activity ?? []} eventNames={eventNames} />}
       </div>
     </>
   );
 }
 
-function EventProgressRow({ event }: { event: EventRow }) {
-  const stage = STAGE[event.stage];
+type ScheduledEvent = NonNullable<OverviewData["next_event"]>;
+
+function UpcomingSchedule({ asOf, nextEvent, nextWork }: {
+  asOf: string;
+  nextEvent: ScheduledEvent | null;
+  nextWork?: WeekScheduleItem;
+}) {
+  const eventFirst = Boolean(nextEvent && (!nextWork || nextEvent.date < nextWork.date));
+  const dateForCalendar = (eventFirst ? nextEvent?.date : nextWork?.date) ?? asOf;
+  const firstScheduleLabel = eventFirst ? nextEvent?.name
+    : nextWork?.kind === "first_touch" ? "감사·자료 메일 준비" : nextWork && scheduleItemLabel(nextWork);
+  const eventTime = eventTimeRange(nextEvent?.start_time, nextEvent?.end_time);
+  const row = "group flex min-h-14 min-w-0 items-center justify-between gap-1.5 px-3 py-1.5 hover:bg-canvas focus-visible:outline-offset-[-2px] sm:min-h-16 sm:gap-3 sm:px-5 sm:py-2.5";
+  const workRow = nextWork && <Link to={scheduleItemPath(nextWork)} className={row} data-scroll-row="overview:upcoming-work">
+    <span className="min-w-0">
+      <span className="num block text-xs font-medium text-ink-2"><time dateTime={nextWork.date}>{overviewDate(nextWork.date)}</time></span>
+      <span className="block break-keep text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-info">
+        {scheduleItemLabel(nextWork)}
+      </span>
+    </span>
+    <span className="flex min-w-0 items-center gap-2 text-right text-xs text-ink-2">
+      {nextWork.kind === "lead" ? <span className="num shrink-0">{nextWork.count.toLocaleString("ko-KR")}건</span>
+        : <span className="hidden min-w-0 break-keep [overflow-wrap:anywhere] sm:inline">{nextWork.name}</span>}
+      <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-3 group-hover:text-info" />
+    </span>
+  </Link>;
+  const eventRow = nextEvent && <Link to={`/programs/${encodeURIComponent(nextEvent.event_id)}#prepare`} className={row} data-scroll-row="overview:next-event">
+    <span className="min-w-0">
+      <span className="num block text-xs font-medium text-ink-2">
+        <time dateTime={nextEvent.date}>{overviewDate(nextEvent.date)}</time>{eventTime && <span className="hidden sm:inline"> · {eventTime}</span>}
+      </span>
+      <span className="block break-keep text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-info">{nextEvent.name}</span>
+    </span>
+    <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-3 group-hover:text-info" />
+  </Link>;
+
   return (
-    <li>
-      <Link to={`/programs/${event.event_id}`} className="group block px-4 py-4 hover:bg-canvas focus-visible:outline-offset-[-2px] sm:px-6">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold [overflow-wrap:anywhere] [word-break:keep-all] group-hover:text-info">{event.name}</h3>
-            <p className="num mt-0.5 text-xs text-ink-3">
-              {fmtDate(event.date)} · 참석 {event.attended}명 · 글 {event.articles}건 · 리드 {event.leads}명
-            </p>
-          </div>
-          <Badge tone={stage.tone} dot>{stage.label}</Badge>
-          <ChevronRight size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-3" />
+    <section aria-labelledby="upcoming-schedule-title" className="min-w-0 divide-y divide-line border border-line bg-white">
+      <header className="flex min-h-11 min-w-0 items-center justify-between gap-x-2.5 px-3 sm:min-h-12 sm:gap-x-3 sm:px-5">
+        <div className="min-w-0 py-1">
+          <h2 id="upcoming-schedule-title" className="section-title">다가오는 일정</h2>
+          {firstScheduleLabel && <p className="overview-schedule-peek hidden break-keep text-xs leading-4 text-ink-2 [overflow-wrap:anywhere]">
+            <time dateTime={dateForCalendar}>{overviewDate(dateForCalendar)}</time> · {firstScheduleLabel}
+          </p>}
         </div>
-        <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
-          <div className="flex gap-1.5">
-            <dt className="text-ink-3">첫 연락</dt>
-            <dd className={event.first_touch_on_target || event.first_touch_days === null ? "num font-medium" : "num font-semibold text-warn"}>
-              {event.first_touch_days === null ? "—" : `D+${event.first_touch_days}`}
-            </dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt className="text-ink-3">맞춤 비율</dt>
-            <dd className="num font-medium">{event.thanks_sent ? `${pct(event.explicit, event.thanks_sent)}%` : "—"}</dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt className="text-ink-3">검토 대기</dt>
-            <dd className={event.pending ? "num font-semibold text-warn" : "num"}>{event.pending}</dd>
-          </div>
-        </dl>
+        <Link to={`/programs?view=calendar&date=${dateForCalendar}`}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline">
+          달력 보기 <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      </header>
+      {!nextEvent && !nextWork ? (
+        <p className="px-3 py-2 text-sm text-ink-2 sm:px-5 sm:py-3">다가오는 일정이 없습니다</p>
+      ) : (
+        <div className={clsx("overview-schedule-rows", nextEvent && nextWork && "grid grid-cols-2 divide-x divide-line")}>
+          {eventFirst ? <>{eventRow}{workRow}</> : <>{workRow}{eventRow}</>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const ACTIVITY = {
+  event_closed: { label: "행사 마감", count: (value) => `감사·자료 초안 ${value}통` },
+  invite_drafts_created: { label: "동반 초대 초안 작성", count: (value) => `초안 ${value}통` },
+  followup_drafts_created: { label: "후속 글 메일 초안 작성", count: (value) => `초안 ${value}통` },
+  event_schedule_updated: { label: "행사 시간 변경" },
+  registration_sync: { label: "신청 명단 받음", count: (value) => `요청 ${value}줄` },
+  survey_saved: { label: "설문 응답 저장" },
+  mail_approved: { label: "메일 승인", count: (value) => `${value}통` },
+  mail_recorded: { label: "메일 발송 기록 저장", count: (value) => `${value}통` },
+  lead_contacted: { label: "연락 기록 저장" },
+  question_reviewed: { label: "질문 분류 확인" },
+  followup_check: { label: "행사 후 할 일 확인", count: (value) => `메일 초안 ${value}통 추가` },
+} satisfies Record<OperationsActivity["kind"], { label: string; count?: (value: number) => string }>;
+
+function activityLink(item: OperationsActivity): string | null {
+  const id = item.event_id && encodeURIComponent(item.event_id);
+  const program = id ? `/programs/${id}` : "/programs";
+  const eventScope = id ? `&event=${id}` : "";
+  switch (item.kind) {
+    case "event_closed": return id ? program + "#first-touch" : program;
+    case "invite_drafts_created": return id ? program + "#prepare" : "/review?kind=invite";
+    case "followup_drafts_created": return id ? program + "#followup" : "/review?kind=followup";
+    case "event_schedule_updated": return id ? program + "#schedule" : program;
+    case "registration_sync": return id ? program + "#prepare" : program;
+    case "survey_saved": return id ? program + "#leads" : program;
+    case "mail_approved": return "/review?status=approved" + eventScope;
+    case "mail_recorded": return "/review?status=sent" + eventScope;
+    case "lead_contacted": return "/leads?view=closed";
+    case "question_reviewed": return "/content?tab=questions";
+    case "followup_check": return null;
+  }
+}
+
+function OperationsHistory({ activity, eventNames }: { activity: OperationsActivity[]; eventNames: Map<string, string> }) {
+  return (
+    <section aria-labelledby="recent-activity" className="min-w-0">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-line px-4 py-2 sm:px-5">
+        <h2 id="recent-activity" className="section-title">최근 처리 기록</h2>
+        <p className="text-xs text-ink-2">저장한 날짜와 시간</p>
+      </div>
+      {activity.length ? (
+        <ul className="divide-y divide-line/70">
+          {activity.map((item) => {
+            const row = ACTIVITY[item.kind];
+            const to = activityLink(item);
+            const eventName = item.event_id && eventNames.get(item.event_id);
+            const count = item.count !== undefined && "count" in row ? row.count(item.count) : null;
+            const content = <>
+              <span className="min-w-0">
+                <span className="block break-keep text-sm font-medium [overflow-wrap:anywhere] group-hover:text-info">{row.label}</span>
+                {(eventName || count || Boolean(item.failure_count)) && <span className="num block text-xs text-ink-2">
+                  {[eventName, count].filter(Boolean).join(" · ")}
+                  {Boolean(item.failure_count) && <span className="text-bad">{(eventName || count) && " · "}실패 {item.failure_count}건</span>}
+                </span>}
+              </span>
+              <time dateTime={item.at} className="num flex flex-wrap justify-end gap-x-1.5 text-right text-xs text-ink-2">
+                <span>{overviewDate(item.at)}</span><span>{item.at.slice(11, 19)}</span>
+              </time>
+              {to && <ChevronRight size={15} aria-hidden="true" className="text-ink-3 group-hover:text-info" />}
+            </>;
+            const rowClass = "grid min-h-12 grid-cols-[minmax(0,1fr)_auto_15px] items-center gap-x-2 px-4 py-2 sm:px-5";
+            return <li key={item.id}>
+              {to ? <Link to={to} className={`group ${rowClass} focus-visible:outline-offset-[-2px] hover:bg-canvas`}>{content}</Link>
+                : <div className={rowClass}>{content}</div>}
+            </li>;
+          })}
+        </ul>
+      ) : <p className="px-4 py-4 text-sm text-ink-2 sm:px-5">아직 저장된 처리 기록이 없습니다.</p>}
+    </section>
+  );
+}
+
+const CLASSIFICATION_SOURCES = [
+  { label: "현장 메모", detail: "메모를 저장하면 상담·자료 요청을 분류합니다. 운영자가 확인한 요청을 리드로 넘깁니다.",
+    to: "/onsite?tab=notes", action: "현장 메모 보기" },
+  { label: "사전 질문", detail: "신청 명단에 새 질문이 들어오거나 직접 입력하면 유형을 제안합니다.",
+    to: "/content?tab=questions#question-review-title", action: "질문 검토" },
+];
+
+function AutomationOverview({ mode, localJobs, run, onClose }: {
+  mode?: OverviewData["triage_mode"];
+  localJobs?: boolean;
+  run?: AutomationRun | null;
+  onClose: () => void;
+}) {
+  return (
+    <section aria-labelledby="overview-automation-heading" className="min-w-0 divide-y divide-line border border-line bg-white">
+      <header className="flex min-h-12 flex-wrap items-center gap-x-3 px-4 sm:px-5">
+        <h2 id="overview-automation-heading" tabIndex={-1} className="section-title">AI·자동화</h2>
+        {mode && <span className="text-xs font-medium text-ink-2">{mode === "rule" ? "현재 규칙 기반 분류" : "AI 모델 사용 설정"}</span>}
+        <button type="button" onClick={onClose}
+          className="ms-auto min-h-11 px-1 text-sm font-medium text-info underline-offset-4 hover:underline">닫기</button>
+      </header>
+      <div className="px-4 py-3 sm:px-5">
+        <ul aria-label="자동 분류가 실행되는 위치" className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {CLASSIFICATION_SOURCES.map(({ label, detail, to, action }) => (
+            <li key={label} className="min-w-0">
+              <h3 className="text-sm font-semibold">{label}</h3>
+              <p className="mt-1 break-keep text-sm leading-5 text-ink-2 [overflow-wrap:anywhere]">{detail}</p>
+              <Link to={to} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline">
+                {action}<ChevronRight size={15} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {mode === "llm" && <p className="text-xs text-ink-2">모델 호출이나 결과 검증에 실패하면 규칙으로 분류합니다.</p>}
+      </div>
+      {localJobs ? <AutomationPanel run={run} /> : (
+        <div className="px-4 py-3 sm:px-5">
+          <h3 className="text-sm font-semibold">후속 작업</h3>
+          <p className="mt-1 break-keep text-sm leading-5 text-ink-2">행사 상세에서 후속 메일을 준비하고 리드에서 연락 기한을 확인합니다.</p>
+          <Link to="/review?kind=followup" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline">
+            후속 메일 검토<ChevronRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AutomationPanel({ run }: { run?: AutomationRun | null }) {
+  const act = useAction();
+  const toast = useToast();
+
+  function checkWork() {
+    act.mutate({ path: "/api/operations/local-run" }, {
+      onSuccess: (data) => {
+        const result = data as AutomationRun;
+        toast(result.failures.length ? `${result.failures.length}개 작업을 다시 확인해 주세요.` :
+          "후속 메일과 연락 기한을 점검했습니다.", result.failures.length ? "bad" : "good");
+      },
+      onError: (failure) => toast(failure.message, "bad"),
+    });
+  }
+
+  return (
+    <section aria-labelledby="local-operations-heading" className="min-w-0 bg-canvas/70 px-4 pb-3 pt-2 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h3 id="local-operations-heading" tabIndex={-1} className="text-sm font-semibold">후속 작업 점검</h3>
+        <Button type="button" appearance="outline" className="!min-h-11" onClick={checkWork} disabled={act.isPending}>
+          {act.isPending ? "점검 중" : run?.failures.length ? "다시 점검" : "점검 실행"}
+        </Button>
+      </div>
+      <p className="mt-1 break-keep text-sm leading-5 text-ink-2">점검을 실행하면 규칙에 따라 후속 메일 초안을 준비하고 연락 기한을 확인합니다.</p>
+      <Link to="/review?kind=followup" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info underline-offset-4 hover:underline">
+        후속 메일 검토<ChevronRight size={15} aria-hidden="true" />
       </Link>
-    </li>
+      {run && (
+        <details className="mt-1 text-sm" open={run.failures.length > 0}>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-xs leading-5 text-ink-2">
+            <span className="num">마지막 확인 {overviewDate(run.finished_at, true)} {run.finished_at.slice(11, 16)} · 기준일 {overviewDate(run.as_of)}</span>
+            {!!run.failures.length && <span className="ms-2 font-medium text-bad">실패 {run.failures.length}건</span>}
+          </summary>
+          <p className="num mt-1 text-ink-2">행사 {run.followups_checked}개 확인 · 메일 초안 {run.drafts_created}통 추가</p>
+          <p className="num text-ink-2">새 연락 대상 {run.leads_created}건 · 확인 당시 연락 기한이 지난 건 {run.leads_overdue}건</p>
+          {!!run.failures.length && <ul aria-label="실패한 작업" className="mt-2 space-y-1 text-bad">
+            {run.failures.map(({ task, event_id: eventId, reason }) => (
+              <li key={`${task}-${eventId ?? "all"}`}>{eventId ?
+                <Link className="underline underline-offset-2" to={`/programs/${encodeURIComponent(eventId)}#followup`}>{eventId} · {reason}</Link>
+                : reason}</li>
+            ))}
+          </ul>}
+        </details>
+      )}
+    </section>
   );
 }

@@ -7,13 +7,16 @@
 직무 · 관심 주제 · 영업 연락 동의는 기존 신청 양식에 추가를 권하는 선택 항목이며, 없으면 직함에서 직무를 추정합니다.
 """
 
+import os
+
 from ieum.settings import rules
 from ieum.core.records import Registry
 from ieum.storage import store
 
 FIELDS = {
     "name": "이름", "email": "이메일", "company": "회사", "title": "직함", "question": "사전 질문",
-    "consent_marketing": "마케팅 수신 동의", "role": "직무 (권장 추가 항목)", "interests": "관심 주제 (권장 추가 항목)",
+    "consent_ops": "행사 운영 안내 수신 동의", "consent_marketing": "마케팅 수신 동의",
+    "role": "직무 (권장 추가 항목)", "interests": "관심 주제 (권장 추가 항목)",
     "consent_sales": "영업 연락 동의 (권장 추가 항목)",
 }
 
@@ -33,19 +36,30 @@ def verify_signature(body: bytes, signature: str | None, secret: str | None) -> 
     return bool(signature) and hmac.compare_digest(sign(body, secret), signature)
 
 
+def registration_rows(rows: list[dict]) -> list[dict]:
+    """필수 항목이 있는 마지막 신청만 이메일마다 한 건씩 사용합니다."""
+    unique = {}
+    for row in rows:
+        if not all(isinstance(row.get(field), str) and row[field].strip() for field in ("email", "name", "company")):
+            continue
+        unique[row["email"].strip().lower()] = row
+    return list(unique.values())
+
+
 def receive(conn, event_id: str, rows: list[dict], source: str, at: str) -> dict:
     """신청 명단을 받아 저장하고, 참가자별 입장 코드와 QR 주소를 돌려줍니다. 같은 사람이 다시 오면 갱신합니다."""
     before = {r["email"] for r in store.registrations(conn, event_id)}
     tickets = []
-    for row in rows:
-        if not row.get("email") or not row.get("name") or not row.get("company"):
-            continue
-        reg = store.save_registration(conn, event_id, row | {"consent_ops": True})
+    base = os.environ.get("IEUM_TICKET_BASE_URL", "").rstrip("/")
+    for row in registration_rows(rows):
+        reg = store.save_registration(conn, event_id, row)
+        ticket_url = f"{base}/ticket/{reg['token']}" if base else rules()["sender"]["ticket_url"].format(token=reg["token"])
         tickets.append({"email": reg["email"], "code": reg["code"],
-                        "ticket_url": rules()["sender"]["ticket_url"].format(token=reg["token"])})
+                        "ticket_url": ticket_url})
     created = sum(t["email"] not in before for t in tickets)
     store.log_integration(conn, event_id, source, len(rows), created, len(tickets) - created, at)
-    return {"received": len(rows), "created": created, "updated": len(tickets) - created, "tickets": tickets}
+    return {"received": len(rows), "created": created, "updated": len(tickets) - created,
+            "ignored": len(rows) - len(tickets), "tickets": tickets}
 
 
 def demo_rows(registry: Registry, per_event: int = 14) -> list[dict]:

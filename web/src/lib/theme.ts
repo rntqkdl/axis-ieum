@@ -1,23 +1,23 @@
 import { createDarkTheme, createLightTheme, type BrandVariants } from "@fluentui/react-components";
 
-// Toss Blue (https://brand.toss.im/) is the base for Fluent's interaction shades.
+// Deep terracotta for primary actions, selection, and keyboard focus.
 const brand: BrandVariants = {
-  10: "#000A1A",
-  20: "#001638",
-  30: "#002257",
-  40: "#002F78",
-  50: "#003C99",
-  60: "#0048B8",
-  70: "#0057DE",
-  80: "#0064FF",
-  90: "#2980FF",
-  100: "#4892FF",
-  110: "#60A0FF",
-  120: "#78ADFF",
-  130: "#96BFFF",
-  140: "#B5D2FF",
-  150: "#D1E3FF",
-  160: "#EAF2FF",
+  10: "#1B0F0A",
+  20: "#2B160E",
+  30: "#3B2015",
+  40: "#4E2A1B",
+  50: "#603323",
+  60: "#703D2A",
+  70: "#80432F",
+  80: "#914B35",
+  90: "#A65D44",
+  100: "#C48468",
+  110: "#D1987E",
+  120: "#DEAD95",
+  130: "#E7BEA9",
+  140: "#EACFBE",
+  150: "#F4DECF",
+  160: "#FBEEE5",
 };
 
 const typography = {
@@ -30,5 +30,26 @@ const typography = {
   lineHeightBase400: "1.5625rem",
 };
 
-export const lightTheme = { ...createLightTheme(brand), ...typography };
-export const darkTheme = { ...createDarkTheme(brand), ...typography };
+const controlCorners = {
+  borderRadiusSmall: "2px",
+  borderRadiusMedium: "2px",
+  borderRadiusLarge: "3px",
+  borderRadiusXLarge: "4px",
+  borderRadius2XLarge: "4px",
+};
+
+// Sand surfaces and warm graphite text for the workspace.
+const lightSurfaces = {
+  colorNeutralBackground2: "#F7F2EA",
+  colorNeutralBackground3: "#EFE7DC",
+  colorNeutralForeground1: "#29211D",
+  colorNeutralForeground2: "#413630",
+  colorNeutralForeground3: "#57483F",
+  colorNeutralForeground4: "#6F5D51",
+  colorNeutralStroke1: "#D8CBBE",
+  colorNeutralStroke2: "#E8DED3",
+  colorNeutralStrokeAccessible: "#6F5D51",
+};
+
+export const lightTheme = { ...createLightTheme(brand), ...lightSurfaces, ...typography, ...controlCorners };
+export const darkTheme = { ...createDarkTheme(brand), ...typography, ...controlCorners };
