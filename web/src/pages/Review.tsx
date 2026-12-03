@@ -6,7 +6,7 @@ import {
 } from "@fluentui/react-components";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FileCheck2, Link2, PencilLine, Send, X } from "lucide-react";
-import { useAction, useApi, useAsOf, type Level, type MessageDetail, type MessageRow } from "../lib/api";
+import { useAction, useApi, useAsOf, type Level, type MessageDetail, type MessageRow, type Meta } from "../lib/api";
 import { formatKoreanDate } from "../lib/schedule";
 import EventFlowContext from "../components/EventFlowContext";
 import MailPreview from "../components/MailPreview";
@@ -107,7 +107,7 @@ export default function Review() {
   const messageFilters = [eventQuery, mailKind && `kind=${mailKind.value}`, mailType && `type=${mailType.value}`].filter(Boolean).join("&");
   const messagesPath = "/api/messages?status=";
   const scopeQuery = messageFilters ? `&${messageFilters}` : "";
-  const { data: meta } = useApi<{ events: { id: string; name: string; date?: string }[] }>("/api/meta", false);
+  const { data: meta } = useApi<Meta>("/api/meta");
   const { data: rawRows, error, isLoading, refetch: refetchRows } = useApi<ReviewRow[]>(
     messagesPath + status + scopeQuery + (readyOnly ? "&due=1" : ""), readyOnly,
   );

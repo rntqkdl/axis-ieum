@@ -72,23 +72,27 @@ def _message_row(m: dict, registry: Registry) -> dict:
 
 # ── 개요 ───────────────────────────────────────────────────────────────
 
+def _work_badges(levels: Counter[str], lead_count: int) -> dict[str, int]:
+    return {"review": sum(levels.values()) - levels[policy.AUTO], "auto": levels[policy.AUTO], "leads": lead_count}
+
+
 @app.get("/api/meta")
 def meta(as_of: str | None = None):
+    day = _as_of(as_of)
     with store.connect() as conn:
         registry, cache = _registry_state(conn)
         pending = pipeline.assess_all(conn, cache, store.drafts(conn, status="pending"))
-        leads = _open_lead_work(conn, _as_of(as_of))
+        leads = _open_lead_work(conn, day)
     return {
         "as_of_default": DEMO_AS_OF.isoformat(),
         "events": [{"id": e["event_id"], "name": e["event_name"], "date": e["event_date"].isoformat()}
                    for e in registry.events.sort_values("event_date").to_dict("records")],
-        "badges": {"review": sum(m["level"] != policy.AUTO for m in pending),
-                   "auto": sum(m["level"] == policy.AUTO for m in pending), "leads": len(leads)},
+        "badges": _work_badges(Counter(message["level"] for message in pending), len(leads)),
     }
 
 
 @app.get("/api/overview")
-def overview(as_of: str | None = None):
+def overview(as_of: str | None = None, include_reporting: bool = True):
     d = _as_of(as_of)
     cutoff = d.isoformat()
     with store.connect() as conn:
@@ -127,8 +131,6 @@ def overview(as_of: str | None = None):
         result = {
             "as_of": d.isoformat(),
             "today": operations.local_today().isoformat(),
-            "kpis": analytics.kpis(conn, registry, d),
-            "lifecycle": analytics.lifecycle(conn, registry, d),
             "events": events,
             "next_event": next_event_summary,
             "week_schedule": operations.calendar_schedule(d, 7, d, registry, event_operations, events, leads),
@@ -137,6 +139,9 @@ def overview(as_of: str | None = None):
             "automation": operations.latest_run(conn, d) if local_jobs else None,
             "local_jobs": local_jobs,
         }
+        if include_reporting:
+            result.update(kpis=analytics.kpis(conn, registry, d), lifecycle=analytics.lifecycle(conn, registry, d),
+                          health=analytics.data_health(registry))
     reasons = {}
     for m in pending:
         for f in m["findings"]:
@@ -144,11 +149,13 @@ def overview(as_of: str | None = None):
     due_soon = [h for h in leads if 0 <= (date.fromisoformat(h["due_on"]) - d).days <= 2]
     overdue = [h for h in leads if date.fromisoformat(h["due_on"]) < d]
     pending_kinds = Counter(message["kind"] for message in pending)
+    pending_levels = Counter(message["level"] for message in pending)
+    result["badges"] = _work_badges(pending_levels, len(leads))
     result["attention"] = {
         "review": sorted(reasons.values(), key=lambda r: -r["count"]),
-        "mail_to_fix": sum(m["level"] == policy.BLOCK for m in pending),
-        "mail_to_review": sum(m["level"] == policy.REVIEW for m in pending),
-        "auto_ready": sum(m["level"] == policy.AUTO for m in pending),
+        "mail_to_fix": pending_levels[policy.BLOCK],
+        "mail_to_review": pending_levels[policy.REVIEW],
+        "auto_ready": pending_levels[policy.AUTO],
         "draft_groups": [{"kind": kind, "count": sum(pending_kinds[item] for item in kinds)}
                          for kind, kinds in MAIL_GROUPS.items()],
         "approved_due": [{"event_id": eid, "name": event_meta[eid]["event_name"], "count": count}
@@ -166,7 +173,6 @@ def overview(as_of: str | None = None):
         "events_not_closed": [e["event_id"] for e in events
                               if not e["closed"] and e["date"] < cutoff and e["event_id"] not in closed_now],
     }
-    result["health"] = analytics.data_health(registry)
     return result
 
 

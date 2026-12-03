@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { todayInSeoul, type EventTimes, type WeekScheduleItem } from "./schedule";
 export type { WeekScheduleItem } from "./schedule";
 
+export const OVERVIEW_PATH = "/api/overview?include_reporting=false";
+
 export const AsOfContext = createContext<{ asOf: string; setAsOf: (v: string) => void }>({
   asOf: todayInSeoul(),
   setAsOf: () => {},
@@ -41,6 +43,10 @@ export function useAction<B = unknown>(method: "POST" | "PUT" = "POST") {
 // ── 타입 ──────────────────────────────────────────────────────────────
 export type Level = "auto" | "review" | "block";
 export interface Finding { code: string; level: Level; label: string; detail: string }
+export interface Meta {
+  badges: { review: number; auto: number; leads: number };
+  events: { id: string; name: string; date?: string }[];
+}
 
 export interface EventRow extends EventTimes {
   event_id: string; name: string; date: string; type: string; applied: number; attended: number;
@@ -75,7 +81,8 @@ export interface Health {
   survey_target_pct: number;
 }
 export interface Overview {
-  as_of: string; today?: string; kpis: Kpis; lifecycle: Stage[]; events: EventRow[]; health: Health;
+  as_of: string; today?: string; events: EventRow[];
+  badges: Meta["badges"];
   next_event: (EventTimes & { event_id: string; name: string; date: string; applied?: number }) | null;
   week_schedule?: WeekScheduleItem[];
   recent_activity?: OperationsActivity[];

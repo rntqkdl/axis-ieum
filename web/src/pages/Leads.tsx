@@ -8,7 +8,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, Network, X } from "lucide-reac
 import EventFlowContext from "../components/EventFlowContext";
 import { InsightPanel } from "../components/Insight";
 import { Empty, ErrorNote, Loading, PageHeader, fmtDate, useToast } from "../components/ui";
-import { useAction, useApi, useAsOf, type Lead, type LeadContactOutcome, type LeadQuestionMail } from "../lib/api";
+import { useAction, useApi, useAsOf, type Lead, type LeadContactOutcome, type LeadQuestionMail, type Meta } from "../lib/api";
 import { graphHref } from "../lib/ontologyNavigation";
 
 const SLA: Record<Lead["sla"], { label: (days: number) => string; color: string }> = {
@@ -79,7 +79,7 @@ export default function Leads() {
   const eventId = searchParams.get("event") || null;
   const dueOn = dueDateParam(searchParams.get("due_on"));
   const { data, error, isLoading } = useApi<Lead[]>(eventId ? "/api/leads?event=" + encodeURIComponent(eventId) : "/api/leads");
-  const { data: meta } = useApi<{ events: { id: string; name: string; date?: string }[] }>(eventId ? "/api/meta" : null, false);
+  const { data: meta } = useApi<Meta>(eventId ? "/api/meta" : null);
   const eventInfo = meta?.events.find((item) => item.id === eventId);
   const view = VIEWS.find((option) => option.value === requestedView)?.value ?? "open";
   const selected = searchParams.get("lead");
