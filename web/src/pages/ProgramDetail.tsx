@@ -106,16 +106,25 @@ export default function ProgramDetail() {
   const followupCheckedOn = data.followups_checked_on?.slice(0, 10);
   const followupChecked = Boolean(followupCheckedOn && (!data.followups_due_on || followupCheckedOn >= data.followups_due_on));
   const work = eventWork({ ...data, event_id: data.event_id ?? id, mail_ready: data.mail_ready ?? mailCounts(data.steps).due }, asOf);
-  const current = currentStep(work.kind, [{ id: "first-touch", steps: d1 }, { id: "followup", steps: d14 }, { id: "prepare", steps: invites }]);
+  const mailGroups = [
+    { id: "first-touch", kind: "d1", steps: d1 },
+    { id: "followup", kind: "followup", steps: d14 },
+    { id: "prepare", kind: "invite", steps: invites },
+  ] as const;
+  const current = currentStep(work.kind, mailGroups);
+  const pendingGroup = work.kind === "mail-pending"
+    ? mailGroups.find(({ id, steps }) => id === current && mailCounts(steps).pending > 0)
+    : undefined;
+  const workTo = pendingGroup ? reviewPath(id, pendingGroup.kind) : work.to;
   const actionRequired = work.kind !== "results" && work.kind !== "followup-wait" && work.kind !== "mail-approved";
-  const returnState = work.to.startsWith("#") || work.to.startsWith(`${location.pathname}#`) ? location.state
+  const returnState = workTo.startsWith("#") || workTo.startsWith(`${location.pathname}#`) ? location.state
     : returnSearch ? { programsSearch: returnSearch } : undefined;
   const followupStatus = mailStatus(d14) ?? (!data.closed ? "준비 전" : !followupDue ? "예정일 전"
     : followupChecked ? "대상 없음" : "대상 확인 대기");
   const workDetails: Partial<Record<WorkKind, string>> = {
     close: `신청 ${data.applied}명 · 참석 ${data.attended}명`,
     "mail-due": `${data.mail_ready ?? mailCounts(data.steps).due}통`,
-    "mail-pending": `${data.pending}통`,
+    "mail-pending": `${pendingGroup ? mailCounts(pendingGroup.steps).pending : data.pending}통`,
     ...(data.followups_due_on && {
       followup: `확인 기한 ${formatKoreanDate(data.followups_due_on, true)}`,
       "followup-wait": `확인 예정일 ${formatKoreanDate(data.followups_due_on, true)}`,
@@ -173,7 +182,7 @@ export default function ProgramDetail() {
               <DialogTrigger disableButtonEnhancement><Button appearance="primary" className="min-h-11 w-full sm:w-auto">행사 종료 처리</Button></DialogTrigger>
               <DialogSurface><DialogBody>
                 <DialogTitle>행사를 마감할까요?</DialogTitle>
-                <DialogContent>신청 {data.applied}명 중 참석 {data.attended}명입니다. 마감하면 입장 기록이 잠기고, 현재 명단으로 감사·자료 초안을 만듭니다.</DialogContent>
+                <DialogContent>신청 {data.applied}명 중 참석 {data.attended}명입니다. 마감하면 신규 신청과 체크인이 종료되고, 현재 명단으로 감사·자료 초안을 만듭니다.</DialogContent>
                 <DialogActions>
                   <DialogTrigger disableButtonEnhancement><Button disabled={act.isPending}>취소</Button></DialogTrigger>
                   <Button appearance="primary" disabled={act.isPending} onClick={close}>{act.isPending ? "종료 처리 중…" : "종료하고 초안 만들기"}</Button>
@@ -181,7 +190,7 @@ export default function ProgramDetail() {
               </DialogBody></DialogSurface>
             </Dialog>
           ) : (
-            <Link to={work.to} state={returnState} className={clsx("min-h-11 max-w-full !whitespace-normal text-center sm:min-h-9",
+            <Link to={workTo} state={returnState} className={clsx("min-h-11 max-w-full !whitespace-normal text-center sm:min-h-9",
               actionRequired ? "btn-primary w-full sm:w-auto" : "btn-ghost self-start !px-0 sm:self-auto")}>
               {work.kind === "mail-pending" ? "초안 검토하기" : work.label}
               <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
@@ -208,6 +217,7 @@ export default function ProgramDetail() {
         <ol aria-label="행사 진행 단계" className="ms-1 border-s border-line">
           <JourneyStep id="prepare" timing="행사 전" title="참가 명단과 동료 초대" current={current}
             status={mailStatus(invites) ?? (preparing ? "준비 중" : data.onsite_enabled ? "만든 초대 없음" : "기존 명단")}>
+            {data.onsite_enabled && <JourneyLink to={onsitePath}>참가자 명단 보기</JourneyLink>}
             {invites.some((step) => step.total > 0) && <>
               <ul className="mt-2 divide-y divide-line/70">{invites.map((step) => <StepRow key={step.label} eventId={id} kind="invite" step={step} ready />)}</ul>
             </>}
@@ -378,7 +388,7 @@ function programsSearch(state: unknown): string {
   return typeof search === "string" ? search : "";
 }
 
-function currentStep(kind: WorkKind, groups: { id: JourneyId; steps: Step[] }[]): JourneyId {
+function currentStep(kind: WorkKind, groups: readonly { id: JourneyId; steps: Step[] }[]): JourneyId {
   if (kind !== "mail-due" && kind !== "mail-pending" && kind !== "mail-approved") return activeStep[kind];
   const key = kind === "mail-due" ? "due" : kind === "mail-pending" ? "pending" : "approved";
   return groups.find(({ steps }) => mailCounts(steps)[key] > 0)?.id ?? "first-touch";

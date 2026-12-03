@@ -23,6 +23,12 @@ EXPLICIT_TAGS = {"질문 답변", "영업 답변 예정", "재참석"}
 
 
 SIMULATED_NOTE = "데모 시뮬레이션"
+CONTACT_OUTCOME_LABELS = {
+    "answered": "문의 답변",
+    "materials_sent": "자료 전달",
+    "meeting_scheduled": "미팅 일정 확정",
+    "declined": "추가 연락 희망 없음",
+}
 
 
 def is_simulated(lead: dict) -> bool:
@@ -365,6 +371,7 @@ def accounts(registry: Registry, as_of: date) -> list[dict]:
 def timeline(conn, registry: Registry, person, as_of: date | None = None) -> list[dict]:
     """연락처 한 명의 활동 이력: 신청·참석, 메일, 설문, 개별 연락, 영업 전달."""
     from ieum.core import content
+    cutoff = as_of.isoformat() if as_of else None
     items = []
     for a in person.attendances:
         ev = registry.event(a.event_id)
@@ -405,7 +412,16 @@ def timeline(conn, registry: Registry, person, as_of: date | None = None) -> lis
                 items.append({"date": h["contacted_on"], "type": "lead",
                               "title": "예시 연락 기록" if simulated else "영업 연락 완료",
                               "detail": None if simulated else h["note"]})
-    if as_of:
-        cutoff = as_of.isoformat()
+    for follow_up in store.lead_follow_ups(conn):
+        if (follow_up["email"] != person.email or not follow_up["contacted_on"]
+                or (cutoff and follow_up["created_on"] > cutoff)):
+            continue
+        simulated = is_simulated(follow_up)
+        outcome = CONTACT_OUTCOME_LABELS.get(follow_up["outcome"])
+        detail = " · ".join(filter(None, (outcome, follow_up["note"])))
+        items.append({"date": follow_up["contacted_on"], "type": "lead",
+                      "title": "예시 연락 기록" if simulated else "추가 연락 완료",
+                      "detail": None if simulated else detail or None})
+    if cutoff:
         items = [item for item in items if not item["date"] or item["date"][:10] <= cutoff]
     return sorted(items, key=lambda i: i["date"], reverse=True)

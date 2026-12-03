@@ -204,6 +204,90 @@ def test_registration_validation_and_question_queue_use_the_accepted_row(client)
     assert [row["question"] for row in result["triaged_questions"]] == ["실제 신청에 남은 새 질문입니다."]
 
 
+def test_closed_event_rejects_new_registration_and_keeps_replay_and_existing_corrections(client):
+    path = f"/api/integrations/registrations/{EVENT}"
+    original = {"rows": [registration()]}
+    original_key = {"Idempotency-Key": "original"}
+    response = client.post(path, params={"as_of": DAY}, json=original, headers=original_key)
+    assert response.status_code == 200
+    first = response.json()
+    assert client.post(f"/api/checkin/{EVENT}", params={"as_of": DAY},
+                       json={"code": first["tickets"][0]["code"]}).status_code == 200
+    assert client.post(f"/api/events/{EVENT}/close", params={"as_of": DAY}).status_code == 200
+    before = client.get(f"/api/events/{EVENT}", params={"as_of": DAY}).json()
+
+    replay = client.post(path, json=original, headers=original_key)
+    assert replay.status_code == 200
+    assert replay.json() == first | {"replayed": True}
+
+    correction = registration(email=EMAIL.upper(), company="수정된 회사", consent_marketing=False)
+    rejected = client.post(path, params={"as_of": "2026-10-21"}, headers={"Idempotency-Key": "correction"},
+                           json={"rows": [correction, registration(email="late@example.test", question="늦게 들어온 질문")]})
+    assert rejected.status_code == 409
+    assert "마감된 행사에는 새 신청" in rejected.json()["detail"]
+    with store.connect() as conn:
+        existing, = store.registrations(conn, EVENT)
+        assert existing["company"] == original["rows"][0]["company"]
+        assert not store.question_triage(conn)
+
+    revised = client.post(path, params={"as_of": DAY}, headers={"Idempotency-Key": "correction"},
+                          json={"rows": [correction]})
+    assert revised.status_code == 200
+    assert revised.json()["created"] == 0
+    assert revised.json()["updated"] == 1
+    assert revised.json()["tickets"] == first["tickets"]
+    with store.connect() as conn:
+        existing, = store.registrations(conn, EVENT)
+        assert existing["checked_in_at"] and existing["company"] == correction["company"]
+        assert not existing["consent_marketing"]
+    after = client.get(f"/api/events/{EVENT}", params={"as_of": DAY}).json()
+    assert (after["applied"], after["attended"], after["pending"]) == (
+        before["applied"], before["attended"], before["pending"],
+    )
+
+
+def test_registration_recognizes_legacy_event_closure(client):
+    with store.connect() as conn:
+        store.save_drafts(conn, [
+            drafts.Draft("legacy-closed", EVENT, EMAIL, "흐름 검증", drafts.KIND_THANKS, "감사", "감사 본문")
+        ], date.fromisoformat(DAY))
+    response = client.post(f"/api/integrations/registrations/{EVENT}", json={"rows": [registration()]})
+    assert response.status_code == 409
+    with store.connect() as conn:
+        assert not store.registrations(conn, EVENT)
+
+
+def test_rehearsal_registration_available_only_for_an_open_local_demo_event(client, monkeypatch):
+    monkeypatch.setenv("IEUM_LOCAL_JOBS", "1")
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("VERCEL", "1")
+    path = f"/api/integrations/demo/{EVENT}"
+    params = {"as_of": DAY}
+
+    def rehearsal_available():
+        return next(e["rehearsal_tools"] for e in client.get("/api/onsite").json() if e["id"] == EVENT)
+
+    assert rehearsal_available() is False
+    assert client.post(path, params=params).status_code == 404
+    intake = client.post(f"/api/integrations/registrations/{EVENT}", params=params,
+                         json={"rows": [registration()]})
+    assert intake.status_code == 200
+
+    monkeypatch.delenv("VERCEL")
+    form_events = api._form_events
+    monkeypatch.setattr(api, "_form_events", lambda registry: [e | {"demo": False} for e in form_events(registry)])
+    assert rehearsal_available() is False
+    assert client.post(path, params=params).status_code == 404
+    monkeypatch.setattr(api, "_form_events", form_events)
+
+    monkeypatch.setattr(api.integration, "demo_rows", lambda _registry: [registration(email="sample@example.test")])
+    assert rehearsal_available() is True
+    assert client.post(path, params=params).json()["created"] == 1
+    assert client.post(f"/api/events/{EVENT}/close", params=params).status_code == 200
+    assert rehearsal_available() is False
+    assert client.post(path, params=params).status_code == 409
+
+
 def test_question_queue_applies_and_counts_the_selected_sales_category(client):
     question = "임원 대상으로 반나절 과정도 가능한가요?"
     triage = "/api/agents/question-triage"
