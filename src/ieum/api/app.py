@@ -856,19 +856,28 @@ async def receive_registrations(event_id: str, request: Request, as_of: str | No
     return await run_in_threadpool(_receive, event_id, body, as_of, idempotency_key)
 
 
-def _receive(event_id: str, body: IntegrationPayload, as_of: str | None, idempotency_key: str | None = None) -> dict:
+def _receive(event_id: str, body: IntegrationPayload, as_of: str | None, idempotency_key: str | None = None,
+             *, rehearsal: bool = False) -> dict:
     key = f"{event_id}:{idempotency_key}" if idempotency_key else None
     with store.connect() as conn, store.atomic(conn):
         store.lock_consent(conn)
-        store.lock_event(conn, event_id)
+        operation = store.lock_event(conn, event_id)
         registry, _ = _registry_state(conn)
-        if event_id not in {e["id"] for e in _form_events(registry)}:
+        event = next((item for item in _form_events(registry) if item["id"] == event_id), None)
+        if not event or (rehearsal and not event["demo"]):
             raise HTTPException(404, "연동된 행사를 찾을 수 없습니다.")
         if key and (prev := store.idempotent_response(conn, key)):
             return prev | {"replayed": True}
         rows = [row.model_dump() for row in body.rows]
+        accepted = integration.registration_rows(rows)
+        if analytics.event_is_closed(store.drafts(conn, event_id), operation):
+            if rehearsal:
+                raise HTTPException(409, "마감된 행사에는 테스트 명단을 추가할 수 없습니다.")
+            registered = {row["email"] for row in store.registrations(conn, event_id)}
+            if any(row["email"].strip().lower() not in registered for row in accepted):
+                raise HTTPException(409, "마감된 행사에는 새 신청을 추가할 수 없습니다. 기존 신청 수정만 다시 보내 주세요.")
         result = integration.receive(conn, event_id, rows, body.source, _stamp(as_of))
-        result["triaged_questions"] = _triage_new_questions(conn, integration.registration_rows(rows))
+        result["triaged_questions"] = _triage_new_questions(conn, accepted)
         store.audit(conn, body.source, "integration.registrations", event_id,
                     {"rows": len(body.rows), "triaged": len(result["triaged_questions"])})
         if key:
@@ -879,10 +888,12 @@ def _receive(event_id: str, body: IntegrationPayload, as_of: str | None, idempot
 @app.post("/api/integrations/demo/{event_id}")
 def simulate_registrations(event_id: str, as_of: str | None = None):
     """데모: 기존 신청 시스템이 명단을 보낸 것처럼 시뮬레이션합니다."""
+    if not operations.local_enabled():
+        raise HTTPException(404, "테스트 명단 도구를 사용할 수 없습니다.")
     with store.connect() as conn:
         registry, _ = _registry_state(conn)
     return _receive(event_id, IntegrationPayload(source="이음러닝 신청 어드민 (데모 시뮬레이션)",
-                                                 rows=integration.demo_rows(registry)), as_of)
+                                                 rows=integration.demo_rows(registry)), as_of, rehearsal=True)
 
 
 @app.get("/api/integrations/schema")
@@ -968,6 +979,7 @@ def registration_detail(token: str):
 @app.get("/api/onsite")
 def onsite():
     out = []
+    rehearsal_tools = operations.local_enabled()
     with store.connect() as conn:
         registry, _ = _registry_state(conn)
         event_operations = store.event_operations(conn)
@@ -975,11 +987,12 @@ def onsite():
             regs = store.registrations(conn, e["id"])
             ns = store.notes(conn, e["id"])
             operation = event_operations.get(e["id"], {})
+            closed = analytics.event_is_closed(store.drafts(conn, e["id"]), operation)
             out.append({**e, **operations.schedule_times(operation),
                         "registered": len(regs), "checked_in": sum(bool(r["checked_in_at"]) for r in regs),
                         "notes": len(ns), "follow_ups": sum(n["follow_up"] for n in ns),
                         "last_sync": store.last_integration(conn, e["id"]),
-                        "closed": analytics.event_is_closed(store.drafts(conn, e["id"]), operation)})
+                        "closed": closed, "rehearsal_tools": rehearsal_tools and e["demo"] and not closed})
     return out
 
 

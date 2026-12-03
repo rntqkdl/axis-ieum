@@ -9,9 +9,10 @@ import { DetectedRequest, type DetectedRequestKind } from "../components/Detecte
 import EventFlowContext from "../components/EventFlowContext";
 
 interface EventSummary extends EventTimes {
-  id: string; name: string; date: string; type: string; demo: boolean;
+  id: string; name: string; date: string; type: string;
   registered: number; checked_in: number; notes: number; follow_ups: number;
   closed: boolean;
+  rehearsal_tools?: boolean;
   last_sync: { source: string; received: number; created: number; updated: number; received_at: string } | null;
 }
 interface Attendee {
@@ -112,7 +113,7 @@ function EventPanel({ event }: { event: EventSummary }) {
                 <ScanLine size={19} strokeWidth={1.8} aria-hidden="true" />체크인 화면 열기
               </Link>
             )}
-            {event.demo && !event.closed && asOf !== event.date && (
+            {event.rehearsal_tools && asOf !== event.date && (
               <Button type="button" appearance="subtle" className="min-h-11" icon={<CalendarClock size={16} aria-hidden="true" />} onClick={() => {
                 setAsOf(event.date);
                 toast(fmtDate(event.date) + " 행사일 화면을 열었습니다");
@@ -150,13 +151,14 @@ function EventPanel({ event }: { event: EventSummary }) {
       <section aria-labelledby="onsite-sync-heading" className="mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-3 sm:mt-6">
         <div className="min-w-0">
           <h2 id="onsite-sync-heading" className="text-sm font-semibold">신청 시스템 연동</h2>
+          {event.closed && <p className="mt-1 text-xs font-medium text-ink-2">신규 신청 접수 종료</p>}
           <p className="num mt-1 break-words text-xs leading-5 text-ink-2">
             {sync ? "마지막 수신 " + fmtDate(sync.received_at) + " " + sync.received_at.slice(11, 16)
               + " · " + sync.received + "명 (신규 " + sync.created + " · 갱신 " + sync.updated + ") · " + syncSource
               : "아직 받은 명단이 없습니다."}
           </p>
         </div>
-        {event.demo && <details className="text-sm">
+        {event.rehearsal_tools && <details className="text-sm">
           <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-ink-2 hover:text-info">테스트 명단 도구</summary>
           <Button type="button" appearance="secondary" className="min-h-11" disabled={act.isPending}
             icon={<RefreshCw size={15} aria-hidden="true" />}
@@ -165,7 +167,7 @@ function EventPanel({ event }: { event: EventSummary }) {
                 const { received, created, updated } = result as { received: number; created: number; updated: number };
                 toast("테스트 명단 " + received + "명 수신 · 신규 " + created + " · 갱신 " + updated);
               },
-              onError: () => toast("테스트 명단을 받지 못했습니다. 다시 시도해 주세요.", "bad"),
+              onError: (failure) => toast(failure.message, "bad"),
             })}>{act.isPending ? "테스트 명단 받는 중" : "테스트 명단 받기"}</Button>
         </details>}
       </section>

@@ -97,6 +97,11 @@ def test_event_question_note_and_follow_up_keep_separate_contact_records(tmp_pat
         assert response.status_code == 200
         return [row for row in response.json() if row["email"] == email]
 
+    def lead_activity(day: str):
+        response = client.get(f"/api/contacts/{email}", params={"as_of": day})
+        assert response.status_code == 200
+        return [item for item in response.json()["timeline"] if item["type"] == "lead"]
+
     before, = lead_rows("2026-10-23")
     assert before["priority"] == 4
     detected = client.post(f"/api/notes/{event_id}?as_of=2026-10-24", json={
@@ -121,8 +126,16 @@ def test_event_question_note_and_follow_up_keep_separate_contact_records(tmp_pat
     new_task, history = lead_rows("2026-10-25")
     assert history["note"] == "원래 연락 기록" and history["outcome"] == "answered"
     assert new_task["priority"] == 1 and new_task["follow_up_note"] == "미팅 요청"
+    assert [item["title"] for item in lead_activity("2026-10-25")] == ["영업 연락 완료", "영업 전달"]
     task_path = f"/api/leads/follow-ups/{new_task['follow_up_id']}/contacted?as_of=2026-10-25"
-    assert client.post(task_path, json={"outcome": "meeting_scheduled"}).status_code == 200
+    assert client.post(task_path, json={"outcome": "meeting_scheduled", "note": "다음 주 일정 확정"}).status_code == 200
+    assert client.post(task_path, json={"outcome": "declined", "note": "중복 요청"}).json()["already_recorded"]
+    assert [item["title"] for item in lead_activity("2026-10-24")] == ["영업 연락 완료", "영업 전달"]
+    extra, original, transfer = lead_activity("2026-10-25")
+    assert extra == {"date": "2026-10-25", "type": "lead", "title": "추가 연락 완료",
+                     "detail": "미팅 일정 확정 · 다음 주 일정 확정"}
+    assert original["title"] == "영업 연락 완료" and original["detail"] == "원래 연락 기록"
+    assert transfer["title"] == "영업 전달"
 
     survey = {
         "response_id": "test-survey", "token": survey_token(email, event_id), "responded_on": "2026-10-26",
@@ -133,6 +146,7 @@ def test_event_question_note_and_follow_up_keep_separate_contact_records(tmp_pat
     fresh, *history = lead_rows("2026-10-26")
     assert fresh["status"] == "open" and fresh["priority"] == 2
     assert [record["outcome"] for record in history] == ["answered", "meeting_scheduled"]
+    assert [item["title"] for item in lead_activity("2026-10-26")] == ["추가 연락 완료", "영업 연락 완료", "영업 전달"]
     assert len(lead_rows("2026-10-24")) == 1
     event = client.get(f"/api/events/{event_id}").json()
     assert event["lead_tasks"] == event["leads"] + 2
