@@ -18,9 +18,14 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
 
 MARKER = "00_행사목록_2026년3분기.xlsx"
+_DOWNLOAD_LOCK = Lock()
+_DOWNLOAD_WORKERS = 6
 
 
 class StorageError(RuntimeError):
@@ -73,15 +78,31 @@ def list_files() -> list[str]:
 
 def ensure_customer_data(data_dir: Path) -> bool:
     """data_dir에 고객 데이터가 없고 Supabase가 설정되어 있으면 받습니다. 받았으면 True."""
-    if (data_dir / MARKER).exists() or not configured():
+    marker = data_dir / MARKER
+    if marker.exists() or not configured():
         return False
-    data_dir.mkdir(parents=True, exist_ok=True)
-    names = list_files()
-    if MARKER not in names:
-        raise StorageError(f"버킷 {os.environ['IEUM_DATA_BUCKET']}에 {MARKER}가 없습니다. python -m ieum upload-data로 올리세요.")
-    for name in names:
-        (data_dir / name).write_bytes(_request("GET", f"object/{_object_path(name)}"))
-    return True
+    with _DOWNLOAD_LOCK:
+        if marker.exists():
+            return False
+        names = list_files()
+        if MARKER not in names:
+            raise StorageError(f"버킷 {os.environ['IEUM_DATA_BUCKET']}에 {MARKER}가 없습니다. python -m ieum upload-data로 올리세요.")
+        data_dir.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=data_dir) as folder:
+            staging = Path(folder)
+
+            def download(name: str) -> None:
+                (staging / name).write_bytes(_request("GET", f"object/{_object_path(name)}"))
+
+            with ThreadPoolExecutor(max_workers=_DOWNLOAD_WORKERS) as pool:
+                list(pool.map(download, names))
+
+            # 행사 목록을 마지막에 옮기면 다른 요청은 모든 파일이 준비된 뒤에만 읽습니다.
+            for name in names:
+                if name != MARKER:
+                    (staging / name).replace(data_dir / name)
+            (staging / MARKER).replace(marker)
+        return True
 
 
 def upload(data_dir: Path) -> list[str]:

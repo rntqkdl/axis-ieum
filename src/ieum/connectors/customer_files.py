@@ -65,10 +65,13 @@ class CustomerDataMissing(FileNotFoundError):
 
 
 def require_data(data_dir: Path) -> None:
-    if not (data_dir / "00_행사목록_2026년3분기.xlsx").exists():
-        from ieum.connectors import supabase_storage
-        if supabase_storage.ensure_customer_data(data_dir):   # 서버리스 배포: 비공개 버킷에서 받기
-            return
+    marker = data_dir / "00_행사목록_2026년3분기.xlsx"
+    if marker.exists():
+        return
+    from ieum.connectors import supabase_storage
+
+    supabase_storage.ensure_customer_data(data_dir)  # 서버리스 배포: 비공개 버킷에서 받기
+    if not marker.exists():
         raise CustomerDataMissing(
             f"고객 데이터가 없습니다: {data_dir}\n"
             "업체 제공 자료라 저장소에 포함하지 않습니다. 팀 공유 채널에서 받아 이 폴더에 두거나 "

@@ -5,10 +5,8 @@ import clsx from "clsx";
 import {
   BarChart3, BookOpenText, CalendarRange, ChevronRight, Inbox, LayoutDashboard, Menu, QrCode, Search, ShieldCheck, Target, Users, X, type LucideIcon,
 } from "lucide-react";
-import { useApi, useAsOf } from "../lib/api";
+import { OVERVIEW_PATH, useApi, useAsOf, type Meta } from "../lib/api";
 import { Loading } from "./ui";
-
-interface Meta { badges: { review: number; auto: number; leads: number } }
 
 type NavItem = { to: string; label: string; icon: LucideIcon; badge?: keyof Meta["badges"] };
 
@@ -31,8 +29,12 @@ const NAV: { group: string; items: NavItem[] }[] = [
 ];
 
 export default function Layout() {
-  const { data: meta } = useApi<Meta>("/api/meta");
   const { asOf, setAsOf } = useAsOf();
+  const { pathname } = useLocation();
+  const sectionPath = `/${pathname.split("/")[1]}`;
+  const { data: navigation } = useApi<Pick<Meta, "badges">>(
+    sectionPath === "/" ? OVERVIEW_PATH : "/api/meta",
+  );
   const [q, setQ] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -43,8 +45,6 @@ export default function Layout() {
   const workspaceHeader = useRef<HTMLElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const nav = useNavigate();
-  const { pathname } = useLocation();
-  const sectionPath = `/${pathname.split("/")[1]}`;
   const currentGroup = NAV.find(({ items }) => items.some(({ to }) => to === sectionPath));
   const currentLabel = currentGroup?.items.find(({ to }) => to === sectionPath)?.label
     ?? (sectionPath === "/graph" ? "온톨로지 그래프" : undefined);
@@ -122,7 +122,7 @@ export default function Layout() {
               <div className="mb-2 px-2.5 text-xs font-medium text-ink-3">{g.group}</div>
               <div className="space-y-0.5">
                 {g.items.map((it) => {
-                  const count = it.badge ? meta?.badges[it.badge] : undefined;
+                  const count = it.badge ? navigation?.badges?.[it.badge] : undefined;
                   const Icon = it.icon;
                   return (
                     <NavLink key={it.to} to={it.to} end={it.to === "/"} onClick={menuOpen ? focusWorkspace : undefined}

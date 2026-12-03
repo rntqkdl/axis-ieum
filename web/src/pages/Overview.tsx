@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { Button } from "@fluentui/react-components";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import clsx from "clsx";
-import { useAction, useApi, type AutomationRun, type EventRow, type OperationsActivity, type Overview as OverviewData, type WeekScheduleItem } from "../lib/api";
+import { OVERVIEW_PATH, useAction, useApi, type AutomationRun, type EventRow, type OperationsActivity, type Overview as OverviewData, type WeekScheduleItem } from "../lib/api";
 import { eventTimeRange, formatKoreanDate as overviewDate, scheduleItemLabel, scheduleItemPath, todayInSeoul } from "../lib/schedule";
 import { ErrorNote, Loading, useToast, type Tone } from "../components/ui";
 import OverviewTasks, { buildOverviewTasks } from "../components/OverviewTasks";
@@ -21,7 +21,7 @@ const TWO_DAYS_MS = 2 * 86_400_000;
 type OverviewPanel = "tasks" | "automation" | "activity";
 
 export default function Overview() {
-  const { data, error, isLoading } = useApi<OverviewData>("/api/overview");
+  const { data, error, isLoading } = useApi<OverviewData>(OVERVIEW_PATH);
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const navigate = useNavigate();

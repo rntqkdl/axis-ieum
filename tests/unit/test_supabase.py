@@ -7,10 +7,12 @@ IEUM_DATABASE_URL을 넣고 `make demo` 결과가 SQLite와 같은지 비교합�
 import json
 import threading
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from ieum.connectors.customer_files import require_data
 from ieum.connectors import supabase_storage as ss
 from ieum.storage.store import _to_pg
 
@@ -18,6 +20,7 @@ from ieum.storage.store import _to_pg
 class FakeStorage(BaseHTTPRequestHandler):
     objects: dict[str, bytes] = {}
     seen: list[tuple[str, str, str | None]] = []
+    failed_download: str | None = None
 
     def log_message(self, *a):
         pass
@@ -47,8 +50,11 @@ class FakeStorage(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path).removeprefix("/storage/v1/object/")
+        self.seen.append(("GET", path, None))
         if not self._auth_ok() or path not in self.objects:
             return self._send(404, b'{"error":"not found"}')
+        if path == self.failed_download:
+            return self._send(503, b'{"error":"unavailable"}')
         self._send(200, self.objects[path])
 
     def _send(self, code, body):
@@ -60,13 +66,15 @@ class FakeStorage(BaseHTTPRequestHandler):
 @pytest.fixture
 def storage(monkeypatch):
     FakeStorage.objects, FakeStorage.seen = {}, []
-    server = HTTPServer(("127.0.0.1", 0), FakeStorage)
+    FakeStorage.failed_download = None
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeStorage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("SUPABASE_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc.jwt.sig")
     monkeypatch.setenv("IEUM_DATA_BUCKET", "bucket")
     yield server
     server.shutdown()
+    server.server_close()
 
 
 def test_upload_then_download_roundtrip(storage, tmp_path):
@@ -104,6 +112,41 @@ def test_missing_marker_and_bad_key_are_explained(storage, tmp_path, monkeypatch
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "wrong")
     with pytest.raises(ss.StorageError, match="401"):
         ss.list_files()
+
+
+def test_failed_download_can_retry_without_publishing_partial_files(storage, tmp_path):
+    roster = "01_참가자명단_E01.xlsx"
+    roster_key = f"bucket/{ss._to_key(roster)}"
+    FakeStorage.objects = {f"bucket/{ss._to_key(ss.MARKER)}": b"events", roster_key: b"roster"}
+    FakeStorage.failed_download = roster_key
+
+    with pytest.raises(ss.StorageError, match="503"):
+        ss.ensure_customer_data(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+    FakeStorage.failed_download = None
+    assert ss.ensure_customer_data(tmp_path)
+    assert (tmp_path / ss.MARKER).read_bytes() == b"events"
+    assert (tmp_path / roster).read_bytes() == b"roster"
+
+
+def test_concurrent_readers_share_a_single_download(storage, tmp_path):
+    names = [ss.MARKER, "01_참가자명단_E01.xlsx"]
+    FakeStorage.objects = {f"bucket/{ss._to_key(name)}": b"data" for name in names}
+    started = threading.Barrier(2)
+
+    def read() -> None:
+        started.wait(timeout=5)
+        require_data(tmp_path)
+        assert all((tmp_path / name).exists() for name in names)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(read) for _ in range(2)]
+        for result in results:
+            result.result()
+
+    assert [path for method, path, _ in FakeStorage.seen if method == "POST"] == ["/storage/v1/object/list/bucket"]
+    assert sorted(path for method, path, _ in FakeStorage.seen if method == "GET") == sorted(FakeStorage.objects)
 
 
 def test_not_configured_means_local_files(tmp_path, monkeypatch):

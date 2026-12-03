@@ -118,6 +118,8 @@ def test_local_schedule_times_validate_and_follow_the_event_on_all_surfaces(tmp_
         onsite = client.get("/api/onsite").json()[0]
         ticket = client.get(f"/api/registrations/{registration['token']}").json()["event"]
         dashboard = client.get("/api/overview?as_of=2026-09-30").json()
+        assert dashboard["badges"]["leads"] == 1
+        assert dashboard["attention"]["leads_due_soon"] == 0
         august = client.get("/api/operations/agenda?month=2026-08&as_of=2026-09-30").json()
         october = client.get("/api/operations/agenda?month=2026-10&as_of=2026-09-30").json()
         assert "E07" not in [item.get("event_id") for item in august]
@@ -172,7 +174,15 @@ def test_overview_review_kinds_and_event_scoped_results(tmp_path, monkeypatch):
             if key != "pending-d1":
                 assert store.transition_draft(conn, key, "approved")
     with TestClient(api.app) as client:
-        overview = client.get("/api/overview?as_of=2026-10-23").json()["attention"]
+        params = {"as_of": "2026-10-23"}
+        dashboard = client.get("/api/overview", params=params).json()
+        work_only = client.get("/api/overview", params=params | {"include_reporting": "false"}).json()
+        report_fields = {"kpis", "lifecycle", "health"}
+        assert report_fields <= dashboard.keys()
+        assert work_only == {key: value for key, value in dashboard.items() if key not in report_fields}
+        assert work_only["badges"] == client.get("/api/meta", params=params).json()["badges"]
+        assert work_only["badges"] == {"review": 1, "auto": 0, "leads": 0}
+        overview = dashboard["attention"]
         assert [(row["event_id"], row["count"]) for row in overview["approved_due"]] == [("E07", 1)]
         assert "E07" not in overview["events_not_closed"]
         assert "E07" not in {row["event_id"] for row in client.get("/api/overview?as_of=2026-10-22").json()["attention"]["today_events"]}
